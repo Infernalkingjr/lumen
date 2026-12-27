@@ -89,7 +89,7 @@ Variants {
         // ---------- the island ----------
         readonly property Item current: ({
             compact: compactView, hover: compactView, osd: osdView, notif: notifView,
-            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader
+            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader
         })[mode] ?? compactView
 
         // The island hangs from the top edge like a notch: it's pushed up by `lift` so its top
@@ -424,6 +424,7 @@ Variants {
             PanelSlot { id: studioLoader; name: "studio"; mode: win.mode; source: "StudioPanel.qml" }
             PanelSlot { id: powerLoader; name: "power"; mode: win.mode; source: "PowerPanel.qml" }
             PanelSlot { id: overviewLoader; name: "overview"; mode: win.mode; source: "OverviewPanel.qml" }
+            PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; source: "WhatsNewPanel.qml" }
             }
         }
 

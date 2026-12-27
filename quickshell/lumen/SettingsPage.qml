@@ -141,7 +141,7 @@ Item {
         id: system
         ColumnLayout {
             spacing: 8
-            Component.onCompleted: if (!Updates.checked) Updates.check()
+            Component.onCompleted: { if (!Updates.checked) Updates.check(); Updates.askLogin() }
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: up.implicitHeight + 28; radius: 16
@@ -167,6 +167,7 @@ Item {
                                     : Updates.checked ? "Up to date" : ""
                             }
                         }
+                        PillButton { visible: Updates.mine !== "" && !Updates.available; text: "What's new"; onClicked: Lumen.panel = "whatsnew" }
                         PillButton { visible: !Updates.available || Updates.problem !== ""; text: "Check"; icon: "refresh"; busy: Updates.checking; enabled: !Updates.checking && !Updates.installing; onClicked: Updates.check() }
                         PillButton { visible: Updates.available; text: "Update"; icon: "download"; primary: true; busy: Updates.installing; enabled: !Updates.installing && !Updates.checking; onClicked: Updates.install() }
                     }
@@ -179,6 +180,12 @@ Item {
                         }
                     }
                 }
+            }
+            Row_ {
+                visible: Updates.loginAble
+                icon: "lock"; title: "Login screen"
+                about: Updates.loginNew ? "There's a new version" : Updates.loginHere ? "Run it again after changing your wallpaper or theme" : "One that matches Lumen. It asks for your password"
+                PillButton { text: Updates.loginNew ? "Update" : Updates.loginHere ? "Match my wallpaper" : "Install"; primary: Updates.loginNew; busy: Updates.loginBusy; enabled: !Updates.loginBusy; onClicked: Updates.installLogin() }
             }
             Toggle { key: "checkUpdates"; icon: "update"; title: "Look for updates once a day"; about: "Nothing is installed until you press Update" }
             Choice { key: "low"; visible: Sys.hasBattery; icon: "battery_2_bar"; title: "Low battery warning"; options: [10, 15, 20, 30].map(n => ({ v: n, name: n + "%" })) }

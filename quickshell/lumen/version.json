@@ -1,3 +1,8 @@
 {
-  "version": "1.1.0"
+  "version": "1.2.0",
+  "notes": [
+    "A login screen with a big clock, in your wallpaper and colours",
+    "This popup, after every update",
+    "A Login screen row in Settings, under System"
+  ]
 }

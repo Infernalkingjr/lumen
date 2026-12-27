@@ -2,6 +2,8 @@
 # Look for a new Lumen and install it.
 #   lumen-update check               what's running and what's out, as JSON
 #   lumen-update install [--quiet]   install it (what the button in Settings does)
+#   lumen-update login-status        is the login screen here, and is there a newer one, as JSON
+#   lumen-update login               get its installer and run it in a terminal, which asks for the password
 # As update-lumen.sh it installs right away:   bash update-lumen.sh
 #
 # New versions come from GitHub. If ~/.config/lumen/source names a folder with Lumen's own
@@ -9,6 +11,7 @@
 set -uo pipefail
 main() {
 base=${LUMEN_UPDATE_URL:-https://github.com/Infernalkingjr/lumen/releases/latest/download}
+login=${LUMEN_LOGIN_URL:-https://github.com/Infernalkingjr/lumen/releases/download/login}
 C=$HOME/.config; here=$C/quickshell/lumen; cache=$HOME/.cache/lumen; failed=$cache/update-failed
 mkdir -p "$cache"
 src=; [ -f "$C/lumen/source" ] && src=$(head -1 "$C/lumen/source")
@@ -55,6 +58,22 @@ check)
     new=$(latest) || { jq -cn --arg v "$now" '{version: $v, available: false, problem: "Couldn'"'"'t reach GitHub. Try again later"}'; exit 0; }
     a=false; newer "$(jq -r .version <<< "$new")" "${now:-0}" && a=true
     jq -c --arg v "$now" --argjson a $a '{version: $v, latest: .version, notes: (.notes // []), available: $a}' <<< "$new" ;;
+login-status)
+    # a login screen of your own (Lumen from a project folder) isn't offered another
+    able=false; [ -z "$src" ] && command -v sddm-greeter-qt6 >/dev/null && able=true
+    theme=${LOGIN_ROOT:-}/usr/share/sddm/themes/lumen-login; have=false; old=
+    [ -f "${LOGIN_ROOT:-}/etc/sddm.conf.d/zzzz-lumen-login.conf" ] && [ -f "$theme/Main.qml" ] && { have=true; old=$(cat "$theme/version" 2>/dev/null); }
+    new=; [ $able = true ] && new=$(curl -fsSL --proto '=https,http' -m 20 "$login/login.json" 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
+    jq -cn --argjson a $able --argjson h $have --arg o "$old" --arg n "$new" '{able: $a, installed: $h, update: ($h and $n != "" and $n != $o)}' ;;
+login)
+    f=$cache/install-login.sh; rm -f -- "$failed"
+    want=$(curl -fsSL --proto '=https,http' -m 20 "$login/login.json" 2>/dev/null | jq -r '.sha256 // empty' 2>/dev/null)
+    [ -n "$want" ] && curl -fsSL --proto '=https,http' -m 120 -o "$f.new" "$login/install-login.sh" || fail "couldn't reach GitHub"
+    [ "$(sha256sum < "$f.new" | cut -d' ' -f1)" = "$want" ] || { rm -f "$f.new"; fail "the download is damaged. Try again"; }
+    mv "$f.new" "$f"
+    if [ -t 0 ]; then exec bash "$f"; fi
+    term=(foot -a lumen-login -T "Login screen"); command -v foot >/dev/null || term=(xdg-terminal-exec)
+    exec "${term[@]}" bash -c 'bash "$1"; echo; read -rp "Press Enter to close this. "' _ "$f" ;;
 install)
     rm -f -- "$failed"
     exec 9> "$cache/update.lock"; flock -n 9 || fail "an update is running already"
@@ -77,7 +96,7 @@ install)
         setsid foot -T "Update Lumen" bash "$f" 9>&- >/dev/null 2>&1 & ;;
     *) fail "$(grep -a '^STOPPED: ' "$HOME/lumen-install.log" 2>/dev/null | tail -1 | cut -c10-)" ;;
     esac ;;
-*) sed -n '2,8p' "$0"; exit 1 ;;
+*) sed -n '2,10p' "$0"; exit 1 ;;
 esac
 }
 main "$@"; exit

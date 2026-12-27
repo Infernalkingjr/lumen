@@ -9,7 +9,7 @@ ShellRoot {
     Background {}
     DesktopWidgets {}
     Island {}
-    Component.onCompleted: Clips.items // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -20,6 +20,7 @@ ShellRoot {
         // the record key stops a recording if one is running
         function menu(name: string): void { if (name === "record" && Sys.recording) Sys.toggleRecording(); else Lumen.openMenu(name) }
         function overview(): void { Lumen.toggle("overview") }
+        function whatsnew(): void { Lumen.toggle("whatsnew") }
         function control(): void { Lumen.toggle("control") }
         function power(): void { Lumen.toggle("power") }
         function studio(tab: string): void { Lumen.openStudio(tab || "themes") }

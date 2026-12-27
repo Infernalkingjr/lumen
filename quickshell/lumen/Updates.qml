@@ -17,6 +17,15 @@ Singleton {
     property real at: 0
     readonly property bool checking: look.running
     property bool installing: false
+    property string mine: ""         // the version these files are, and what came with it
+    property var myNotes: []
+    property bool loginAble: false   // the login screen: can it be here, is it, is there a newer one
+    property bool loginHere: false
+    property bool loginNew: false
+    property bool loginBusy: false
+
+    function askLogin() { if (!loginLook.running) loginLook.running = true }
+    function installLogin() { if (loginBusy) return; loginBusy = true; problem = ""; loginRun.running = true }
 
     function check() { if (!look.running && !installing) look.running = true }
     // Lumen is restarted by it, so it runs on its own. If it fails before that, Lumen is still here to say so.
@@ -41,6 +50,52 @@ Singleton {
                 root.local = j.local === true;
                 root.problem = String(j.problem ?? "");
             } catch (e) { root.problem = "The updater didn't answer" }
+        }
+    }
+    Process {
+        id: loginLook
+        command: [root.tool, "login-status"]
+        stdout: StdioCollector { id: loginOut }
+        onExited: {
+            try {
+                const j = JSON.parse(loginOut.text);
+                root.loginAble = j.able === true; root.loginHere = j.installed === true; root.loginNew = j.update === true;
+            } catch (e) {}
+        }
+    }
+    // runs until its terminal is closed
+    Process {
+        id: loginRun
+        command: [root.tool, "login"]
+        stderr: StdioCollector { id: loginErr }
+        onStarted: Lumen.close()
+        onExited: code => {
+            root.loginBusy = false; root.askLogin();
+            const why = loginErr.text.trim().split("\n").find(l => l.startsWith("Stopped: "));
+            if (code !== 0 && why) { root.problem = why.slice(9); Quickshell.execDetached(["notify-send", "-a", "Lumen", "The login screen is the same as before", root.problem]) }
+        }
+    }
+    FileView {
+        path: Quickshell.shellPath("version.json")
+        printErrors: false               // the project folder has none
+        onLoaded: { try { const j = JSON.parse(text()); root.mine = String(j.version ?? ""); root.myNotes = Array.isArray(j.notes) ? j.notes.map(n => String(n).slice(0, 200)).slice(0, 12) : [] } catch (e) {} }
+    }
+    // left by the installer after an update: show what's new, once, when nothing is in the way
+    FileView {
+        id: fresh
+        path: Lumen.home + "/.cache/lumen/whats-new"
+        printErrors: false
+        onLoaded: root.show = true
+    }
+    property bool show: false
+    Timer {
+        interval: 2500; repeat: true
+        running: root.show && root.mine !== ""
+        onTriggered: {
+            if (Lumen.panel !== "" || Game.on || Sys.locked) return;
+            root.show = false;
+            Quickshell.execDetached(["rm", "-f", Lumen.home + "/.cache/lumen/whats-new"]);
+            Lumen.panel = "whatsnew";
         }
     }
     FileView {

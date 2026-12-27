@@ -48,6 +48,8 @@ colour_maker() {
 }
 copy_lumen() {
     mkdir -p "$HOME/.local/bin" "$C"/{hypr,foot,quickshell,lumen/themes} "$HOME/Pictures/Wallpapers"
+    # an update: Lumen shows what's new once it's back
+    [ -d "$C/quickshell/lumen" ] && mkdir -p "$HOME/.cache/lumen" && touch "$HOME/.cache/lumen/whats-new"
     install -m 755 "$L"/bin/* "$HOME/.local/bin/" || die "couldn't copy Lumen"
     rm -rf -- "${C:?}/quickshell/lumen"
     cp -r "$L/quickshell/lumen" "$C/quickshell/lumen" && cp "$L"/themes/*.json "$C/lumen/themes/" || die "couldn't copy Lumen"
@@ -87,7 +89,7 @@ update_only() {
             sed -i '1s|.*|#!/usr/bin/python3|' "$HOME"/.local/bin/{lumen,lumen-cursor}
             install -m 755 "$L/omarchy/lumen-omarchy" "$HOME/.local/bin/" && cp "$L/omarchy/lumen_omarchy.lua" "$C/hypr/" || die "couldn't copy Lumen"
         fi ) && begin && exit 0
-    end_lumen
+    end_lumen; rm -f -- "$HOME/.cache/lumen/whats-new"
     for f in "${ours[@]}"; do rm -rf -- "${HOME:?}/$f"; [ -e "$old/$f" ] && cp -a "$old/$f" "$HOME/$f"; done
     begin
     die "the new version didn't start, so the old one is back"
