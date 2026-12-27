@@ -16,6 +16,7 @@
 <a href="#login-screen"><kbd> <br> Login screen <br> </kbd></a>&ensp;&ensp;
 <a href="#themes"><kbd> <br> Themes <br> </kbd></a>&ensp;&ensp;
 <a href="#styles"><kbd> <br> Styles <br> </kbd></a>&ensp;&ensp;
+<a href="#files"><kbd> <br> Files <br> </kbd></a>&ensp;&ensp;
 <a href="#keybindings"><kbd> <br> Keybindings <br> </kbd></a>&ensp;&ensp;
 <a href="#removing"><kbd> <br> Removing <br> </kbd></a>
 
@@ -156,6 +157,39 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 Type `focus 25` in the launcher to start the focus timer. It counts down in the island, and notifications wait until it's over.
 
 Wallpapers can be pictures, GIFs, videos or live ones that are drawn as you watch. Four live ones come with it: aurora, nebula, lava and sunset.
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="files"></a>
+<img src="assets/head-files.svg" width="450" alt="Files"/>
+
+---
+
+**Lumen Files** is a file manager with two sides, and <kbd>Ctrl</kbd> + <kbd>M</kbd> goes between them. It's in the app launcher.
+
+**Flow** is for getting things done. A folder opens like a door, and the ones you came through stay on the left as spines. Right-click for a wheel of actions. The Pocket at the bottom carries files from one folder to another.
+
+<div align="center"><img src="assets/files.webp" width="800" alt="Folders with a fan of what's in them"/></div><br>
+
+**Map** shows all your folders at once. Zoom in until you're looking at the file itself, or go back in time to see what you worked on that day.
+
+<div align="center"><table><tr><td><img src="assets/files-wheel.webp" alt="The wheel of actions and the Pocket"/></td><td><img src="assets/files-map.webp" alt="All folders on one map"/></td></tr></table></div>
+
+| Keys | |
+|---|---|
+| Just type | Narrow down the folder |
+| <kbd>Space</kbd> | Look at a file |
+| <kbd>Ctrl</kbd> + <kbd>X</kbd> / <kbd>C</kbd>, then <kbd>V</kbd> | Move or copy with the Pocket |
+| <kbd>F2</kbd> / <kbd>Delete</kbd> | Rename / to the Trash |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Find anything |
+| <kbd>Tab</kbd> | Ask an AI about your files |
+| <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Open the AI in a terminal, in that folder |
+
+It never writes over a file without asking, and it only deletes to the Trash.
+
+> [!NOTE]
+> Asking needs [Claude Code](https://claude.com/claude-code) or [OpenCode](https://opencode.ai), signed in with your own account. The AI can look but not change anything. What it reads goes to the company behind it. Hidden files and anything named like a password or key are left out. To leave out more folders, put them in `~/.config/lumen/map-private`, one on each line.
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 

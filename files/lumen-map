@@ -1,0 +1,10 @@
+#!/bin/bash
+# Your folders: Flow to get things done, Map to fly around in.   lumen-map [FILE or FOLDER to go to]
+here=$(dirname "$(readlink -f "$0")")
+export MAP_READER=$here/filed
+to=; [ -n "${1:-}" ] && { to=$(realpath -- "$1"); [ ! -d "$to" ] || [ "$to" = / ] || to=$to/; }   # a folder opens, a file gets picked
+if qs -p "$here/shell" ipc call map state >/dev/null 2>&1; then
+    w=$(hyprctl clients -j | jq -r 'first(.[] | select(.class == "lumen-map") | .address) // empty')
+    [ -z "$w" ] || hyprctl dispatch "hl.dsp.focus({ window = \"address:$w\" })" >/dev/null 2>&1
+else setsid qs -p "$here/shell" >/dev/null 2>&1 & fi
+if [ -n "$to" ]; then for _ in {1..40}; do sleep 0.25; qs -p "$here/shell" ipc call map fly "$to" >/dev/null 2>&1 && break; done; fi

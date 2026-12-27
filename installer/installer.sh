@@ -55,6 +55,11 @@ copy_lumen() {
     install -m 755 "$L"/bin/* "$HOME/.local/bin/" || die "couldn't copy Lumen"
     rm -rf -- "${C:?}/quickshell/lumen"
     cp -r "$L/quickshell/lumen" "$C/quickshell/lumen" && cp "$L"/themes/*.json "$C/lumen/themes/" || die "couldn't copy Lumen"
+    # Lumen Files, with its own place in the launcher
+    F=$HOME/.local/share/lumen-files; rm -rf -- "${F:?}"; mkdir -p "$HOME/.local/share/applications"
+    cp -r "$L/files" "$F" && ln -sfn "$F/lumen-map" "$HOME/.local/bin/lumen-map" || die "couldn't copy Lumen Files"
+    printf '%s\n' "[Desktop Entry]" Type=Application "Name=Lumen Files" "Comment=Your folders, and a map of all of them" "Exec=env \"PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin\" \"$HOME/.local/bin/lumen-map\" %f" \
+        Icon=folder "Categories=Utility;" "Keywords=files;folders;manager;map;" StartupWMClass=lumen-map > "$HOME/.local/share/applications/lumen-map.desktop"
     cp -n "$L"/wallpapers/* "$HOME/Pictures/Wallpapers/" 2>/dev/null
 }
 first_look() {
@@ -75,7 +80,7 @@ update_only() {
     [ -e "$C/hypr/lumen_rice.lua" ] && die "Lumen is here through Rice Bowl. Nothing was changed"
     [ -z "$(pacman -T "${common[@]}")" ] || exit 3
     unpack
-    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy)
+    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
     old=$keep/previous; rm -rf -- "${old:?}"; mkdir -p "$old"
     for f in "${ours[@]}"; do [ -e "$HOME/$f" ] && { mkdir -p "$old/$(dirname "$f")"; cp -a "$HOME/$f" "$old/$f" || die "couldn't keep a copy of the old version"; }; done
     onto=0; [ -e "$C/hypr/lumen_omarchy.lua" ] && onto=1
@@ -101,6 +106,8 @@ common=(hyprland quickshell hypridle hyprlock hyprsunset hyprpicker qt6-svg qt6-
     foot btop grim slurp wl-clipboard wtype jq zbar tesseract tesseract-data-eng gpu-screen-recorder brightnessctl playerctl upower libnotify file
     ffmpeg imagemagick librsvg python python-pillow wireplumber libpulse flatpak xdg-utils
     inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable adw-gtk-theme papirus-icon-theme)
+# Lumen Files works without these, only not for PDF pictures and searching inside files
+nice=(poppler ripgrep)
 [ $update = 1 ] && update_only
 
 @OMARCHY@
@@ -127,7 +134,7 @@ if [ $undo = 1 ]; then
         [ -e "$C/$f" ] && mkdir -p "$(dirname "$keep/after/$f")" && mv "$C/$f" "$keep/after/$f"
         [ -e "$keep/before/$f" ] && mkdir -p "$(dirname "$C/$f")" && cp -a "$keep/before/$f" "$C/$f"
     done
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update}
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     icon=$HOME/.local/share/icons/default/index.theme
     grep -qs 'written by `lumen' "$icon" && rm -f -- "$icon"
     mv "$keep" "$keep-undone-$(date +%s)"
@@ -159,7 +166,7 @@ pkgs=(hyprland quickshell hypridle hyprlock hyprsunset hyprpicker hyprpolkitagen
     foot nautilus gnome-calculator btop grim slurp wl-clipboard wtype jq zbar tesseract tesseract-data-eng gpu-screen-recorder
     brightnessctl playerctl upower libnotify file ffmpeg imagemagick librsvg python python-pillow python-pip gcc
     pipewire pipewire-pulse wireplumber libpulse networkmanager bluez bluez-utils flatpak xdg-utils gtk3 gsettings-desktop-schemas
-    inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable noto-fonts noto-fonts-emoji adw-gtk-theme papirus-icon-theme)
+    inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable noto-fonts noto-fonts-emoji adw-gtk-theme papirus-icon-theme "${nice[@]}")
 keys=(); for k in archlinux-keyring archlinuxarm-keyring asahi-alarm-keyring; do pacman -Q $k >/dev/null 2>&1 && keys+=($k); done
 get() { sudo pacman "$@" --noconfirm --needed 2>&1 | tee -a "$log"; return "${PIPESTATUS[0]}"; }
 ok=0

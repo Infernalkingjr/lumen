@@ -1,0 +1,617 @@
+#!/usr/bin/python3
+"""filed: everything mapd does (it only reads), and the part that changes files.
+The rules here: nothing is ever written over, nothing is deleted (it goes to the Trash), a copy only gets its real name once
+it's whole, the original of a move goes last, and everything can be undone.
+   filed [FOLDER]"""
+import collections, ctypes, datetime, errno, fcntl, json, os, queue, re, shutil, stat, subprocess, sys, threading, time, urllib.parse, uuid, zipfile
+from importlib.machinery import SourceFileLoader
+
+sys.dont_write_bytecode = True
+mapd = SourceFileLoader("mapd", os.path.join(os.path.dirname(os.path.realpath(__file__)), "mapd")).load_module()
+say, ROOT = mapd.say, mapd.ROOT
+HOME = os.path.realpath(os.path.expanduser("~"))
+UID = os.getuid()
+TRASH = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "Trash")
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+class No(Exception):
+    """something to tell the person, in words"""
+
+
+class Stopped(Exception):
+    pass
+
+
+def there(p):
+    return os.path.lexists(p)
+
+
+def rename(a, b):
+    """a → b, and never over something. The kernel checks, so nothing can slip in between."""
+    if libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 1) == 0:
+        return
+    e = ctypes.get_errno()
+    if e in (errno.EINVAL, errno.ENOSYS) and not there(b):      # a disk that can't promise it, like some USB sticks
+        os.rename(a, b); return
+    raise OSError(e, os.strerror(e), b)
+
+
+def words(e):
+    if isinstance(e, No):
+        return str(e)
+    n = os.path.basename(getattr(e, "filename2", None) or getattr(e, "filename", None) or "") if isinstance(e, OSError) else ""
+    if isinstance(e, OSError):
+        t = {errno.EACCES: "You're not allowed to change that", errno.EPERM: "You're not allowed to change that", errno.ENOSPC: "The disk is full", errno.ENOENT: "It isn't there any more",
+             errno.EEXIST: "There's already something with that name", errno.EROFS: "That disk can only be read", errno.ENAMETOOLONG: "That name is too long", errno.EBUSY: "Something is using it", errno.EDQUOT: "The disk is full"}.get(e.errno, e.strerror or "It didn't work")
+        return t + (": " + n if n else "")
+    return "It didn't work: " + type(e).__name__
+
+
+def safe(p):
+    """a thing that may be moved, renamed or thrown away"""
+    p = os.path.normpath(p)
+    if not os.path.isabs(p) or not there(p):
+        raise No("It isn't there any more: " + os.path.basename(p))
+    real = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+    if real == "/" or HOME == real or HOME.startswith(real + "/") or real == ROOT:
+        raise No("That one has to stay where it is")
+    if not os.path.islink(p) and os.path.ismount(p):
+        raise No("That's a whole disk")
+    return p
+
+
+def named(n):
+    n = n.strip() if n.strip() else ""
+    if not n or n in (".", "..") or "/" in n or "\0" in n or "\n" in n:
+        raise No("That can't be a name")
+    if len(os.fsencode(n)) > 255:
+        raise No("That name is too long")
+    return n
+
+
+def free(folder, name):
+    """name, or name 2, name 3 …"""
+    stem, dot, ext = name.partition(".") if name.lower().endswith((".tar.gz", ".tar.xz", ".tar.zst", ".tar.bz2")) else (os.path.splitext(name)[0], "", os.path.splitext(name)[1])
+    ext, i, n = dot + ext, 2, name
+    while there(os.path.join(folder, n)):
+        n = f"{stem} {i}{ext}"; i += 1
+    return os.path.join(folder, n)
+
+
+# ---------- copying ----------
+class Job:
+    def __init__(self, j, label):
+        self.id, self.label, self.stop, self.done, self.total, self.at, self.began = j.get("id", ""), label, threading.Event(), 0, 0, 0, time.time()
+
+    def tell(self, state="run", **k):
+        say(r="op", id=self.id, label=self.label, done=self.done, total=self.total, state=state, **k)
+
+    def add(self, n):
+        self.done += n
+        if self.stop.is_set():
+            raise Stopped
+        if time.time() - self.at > 0.12 and time.time() - self.began > 0.25:
+            self.at = time.time(); self.tell()
+
+
+def measure(p, job=None):
+    """bytes and how many things"""
+    st = os.lstat(p)
+    if not stat.S_ISDIR(st.st_mode):
+        if not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)):
+            raise No("That isn't a normal file: " + os.path.basename(p))
+        return st.st_size if stat.S_ISREG(st.st_mode) else 0, 1
+    size, n = 0, 1
+    with os.scandir(p) as it:
+        for e in it:
+            if job and job.stop.is_set():
+                raise Stopped
+            a, b = measure(e.path, job); size += a; n += b
+    return size, n
+
+
+def copy_file(a, b, job):
+    with open(a, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW)) as r, open(b, "xb") as w:
+        size = os.fstat(r.fileno()).st_size
+        try:                                 # the same disk can often share the bytes, which takes no time
+            fcntl.ioctl(w.fileno(), 0x40049409, r.fileno()); job.add(size)
+        except OSError:
+            while True:
+                buf = r.read(4 << 20)
+                if not buf:
+                    break
+                w.write(buf); job.add(len(buf))
+        w.flush()
+    shutil.copystat(a, b)
+
+
+def copy_any(a, b, job):
+    st = os.lstat(a)
+    if stat.S_ISLNK(st.st_mode):
+        os.symlink(os.readlink(a), b); shutil.copystat(a, b, follow_symlinks=False)
+    elif stat.S_ISDIR(st.st_mode):
+        os.mkdir(b, 0o700)
+        with os.scandir(a) as it:
+            for e in it:
+                copy_any(e.path, os.path.join(b, e.name), job)
+        shutil.copystat(a, b)
+    elif stat.S_ISREG(st.st_mode):
+        copy_file(a, b, job)
+    else:
+        raise No("That isn't a normal file: " + os.path.basename(a))
+
+
+def scrap(p):
+    """only ever for our own unfinished copy"""
+    assert ".lumen-part-" in os.path.basename(p)
+    if os.path.isdir(p) and not os.path.islink(p):
+        for d, _, _ in os.walk(p):
+            os.chmod(d, 0o700)
+        shutil.rmtree(p)
+    elif there(p):
+        os.unlink(p)
+
+
+def part(folder):
+    return os.path.join(folder, ".lumen-part-" + uuid.uuid4().hex[:10])
+
+
+def whole_copy(a, b, job):
+    p = part(os.path.dirname(b))
+    try:
+        copy_any(a, p, job); rename(p, b)
+    except BaseException:
+        scrap(p); raise
+
+
+def snapshot(p):
+    """enough to notice that something in it changed"""
+    st = os.lstat(p)
+    out = [(os.path.basename(p), st.st_mode, st.st_size if not stat.S_ISDIR(st.st_mode) else 0, st.st_mtime_ns)]
+    if stat.S_ISDIR(st.st_mode):
+        for n in sorted(os.listdir(p)):
+            out.append((n, snapshot(os.path.join(p, n))))
+    return out
+
+
+def move(a, b, job):
+    try:
+        rename(a, b); return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    # another disk: copy, check, and only then let go of the original
+    before = snapshot(a); whole_copy(a, b, job)
+    if measure(a) != measure(b) or snapshot(a) != before:
+        raise No(os.path.basename(a) + " changed while it was being moved, so the original is still there too")
+    os.sync()
+    if os.path.isdir(a) and not os.path.islink(a):
+        shutil.rmtree(a)
+    else:
+        os.unlink(a)
+
+
+# ---------- the Trash, the one every other app uses ----------
+def top(p):
+    p = os.path.realpath(p)
+    while not os.path.ismount(p):
+        p = os.path.dirname(p)
+    return p
+
+
+def bins():
+    out = [TRASH]
+    try:
+        with open("/proc/self/mounts") as f:
+            for l in f:
+                m = l.split()[1].encode().decode("unicode_escape")
+                if m.startswith(("/run/media/", "/media/", "/mnt/")) and os.path.isdir(f"{m}/.Trash-{UID}"):
+                    out.append(f"{m}/.Trash-{UID}")
+    except OSError:
+        pass
+    return out
+
+
+def trash(p, job):
+    p = safe(p); real = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+    if any((real + "/").startswith(os.path.realpath(b) + "/") or (os.path.realpath(b) + "/").startswith(real + "/") for b in bins()):
+        raise No("That's the Trash itself")
+    os.makedirs(TRASH, mode=0o700, exist_ok=True)
+    tries = [(TRASH, real)]
+    t = top(os.path.dirname(real))
+    if t != "/":
+        tries.append((f"{t}/.Trash-{UID}", os.path.relpath(real, t)))
+    last = None
+    for b, orig in tries:
+        info = None
+        try:
+            if os.path.islink(b):
+                continue
+            for d in (b, b + "/files", b + "/info"):
+                os.makedirs(d, mode=0o700, exist_ok=True)
+            i, base = 1, os.path.basename(real)
+            while True:
+                stem, ext = os.path.splitext(base); n = base if i == 1 else f"{stem}.{i}{ext}"
+                if there(f"{b}/files/{n}"):
+                    i += 1; continue
+                try:
+                    fd = os.open(f"{b}/info/{n}.trashinfo", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); break
+                except FileExistsError:
+                    i += 1
+            info = f"{b}/info/{n}.trashinfo"
+            with os.fdopen(fd, "w") as f:
+                f.write(f"[Trash Info]\nPath={urllib.parse.quote(os.fsencode(orig))}\nDeletionDate={datetime.datetime.now():%Y-%m-%dT%H:%M:%S}\n")
+            rename(real, f"{b}/files/{n}")
+            return f"{b}/files/{n}"
+        except OSError as e:
+            if info:
+                os.unlink(info)
+            last = e
+            if e.errno not in (errno.EXDEV, errno.EACCES, errno.EPERM, errno.EROFS):
+                raise
+    raise No("That disk has no Trash, so it stays where it is") if last is None or last.errno == errno.EXDEV else last
+
+
+def from_trash(t):
+    b, n = os.path.dirname(os.path.dirname(t)), os.path.basename(t); info = f"{b}/info/{n}.trashinfo"
+    if b not in bins():
+        raise No("That isn't in the Trash")
+    try:
+        with open(info) as f:
+            p = os.fsdecode(urllib.parse.unquote_to_bytes(re.search(r"^Path=(.*)$", f.read(), re.M).group(1)))
+    except (OSError, AttributeError):
+        raise No("The Trash doesn't know where that came from")
+    return (p if os.path.isabs(p) else os.path.join(os.path.dirname(b), p)), info
+
+
+def restore(t, job):
+    p, info = from_trash(t); os.makedirs(os.path.dirname(p), exist_ok=True)
+    if there(p):
+        p = free(os.path.dirname(p), os.path.basename(p))
+    move(t, p, job); os.unlink(info); return p
+
+
+# ---------- jobs ----------
+undos = collections.deque(maxlen=60)         # each one: label, and steps to take back
+
+
+def plural(ps):
+    return os.path.basename(ps[0]) if len(ps) == 1 else f"{len(ps)} things"
+
+
+def bring(j, job, steps, moving):
+    to, clash = os.path.realpath(j["to"]), j.get("clash", "ask")
+    if not os.path.isdir(to):
+        raise No("That folder isn't there any more")
+    ps = []
+    for p in dict.fromkeys(os.path.normpath(x) for x in j["paths"]):
+        safe(p) if moving else None
+        if not there(p):
+            raise No("It isn't there any more: " + os.path.basename(p))
+        real = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+        if os.path.isdir(p) and not os.path.islink(p) and (to + "/").startswith(real + "/"):
+            raise No("A folder can't go inside itself")
+        if moving and os.path.dirname(real) == to:
+            continue                         # it's already there
+        ps.append(real)
+    names = [os.path.basename(p) for p in ps]
+    if len(set(names)) < len(names) and clash != "both":
+        raise No("Two of those have the same name")
+    met = [p for p in ps if there(os.path.join(to, os.path.basename(p))) and os.path.dirname(p) != to]
+    if met and clash == "ask":
+        say(r="clash", id=job.id, job=j, names=[os.path.basename(p) for p in met]); return None
+    if clash == "skip":
+        ps = [p for p in ps if p not in met]
+    far = [p for p in ps if not moving or os.lstat(p).st_dev != os.stat(to).st_dev]
+    job.total = sum(measure(p, job)[0] for p in far)
+    v = os.statvfs(to)
+    if far and job.total > v.f_bavail * v.f_frsize and any(os.lstat(p).st_dev != os.stat(to).st_dev for p in far):
+        raise No("That doesn't fit on the disk")
+    out = []
+    for p in ps:
+        b = os.path.join(to, os.path.basename(p))
+        if there(b):
+            if clash == "replace" and os.path.dirname(p) != to:
+                steps.append(("trashed", trash(b, job)))        # the old one can come back
+            else:
+                b = free(to, os.path.basename(p))
+        if moving:
+            move(p, b, job); steps.append(("moved", p, b))
+        else:
+            whole_copy(p, b, job); steps.append(("made", b))
+        out.append(b); job.add(0)
+    return out
+
+
+def do_copy(j, job, steps): return bring(j, job, steps, False)
+def do_move(j, job, steps): return bring(j, job, steps, True)
+
+
+def do_trash(j, job, steps):
+    for p in j["paths"]:
+        safe(p)
+    for p in j["paths"]:
+        steps.append(("trashed", trash(p, job))); job.add(0)
+    return []
+
+
+def do_restore(j, job, steps):
+    out = []
+    for t in j["paths"]:
+        p = restore(t, job); steps.append(("restored", p)); out.append(p)
+    return out
+
+
+def do_rename(j, job, steps):
+    p = safe(j["paths"][0]); b = os.path.join(os.path.dirname(p), named(j["name"]))
+    if b == p:
+        return [p]
+    rename(p, b); steps.append(("moved", p, b)); return [b]
+
+
+def do_folder(j, job, steps):
+    n = named(j.get("name") or "New folder"); p = free(j["to"], n) if not j.get("exact") else os.path.join(j["to"], n)
+    os.mkdir(p); steps.append(("made", p)); return [p]
+
+
+def do_zip(j, job, steps):
+    ps = [os.path.normpath(p) for p in j["paths"]]; to = os.path.dirname(ps[0])
+    b = free(to, (os.path.basename(ps[0]) if len(ps) == 1 else os.path.basename(to) or "files") + ".zip"); t = part(to)
+    job.total = sum(measure(p, job)[0] for p in ps)
+    try:
+        with zipfile.ZipFile(t, "x", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+            def put(p, n):
+                if os.path.islink(p):
+                    i = zipfile.ZipInfo(n); i.create_system = 3; i.external_attr = 0o120777 << 16; z.writestr(i, os.readlink(p)); return
+                if os.path.isdir(p):
+                    z.write(p, n + "/")
+                    for x in sorted(os.listdir(p)):
+                        put(os.path.join(p, x), n + "/" + x)
+                    return
+                i = zipfile.ZipInfo.from_file(p, n, strict_timestamps=False); i.compress_type = zipfile.ZIP_DEFLATED
+                with open(p, "rb") as r, z.open(i, "w") as w:
+                    while buf := r.read(1 << 20):
+                        w.write(buf); job.add(len(buf))
+            for p in ps:
+                put(p, os.path.basename(p))
+        rename(t, b)
+    except BaseException:
+        scrap(t); raise
+    steps.append(("made", b)); return [b]
+
+
+def do_unzip(j, job, steps):
+    out = []
+    for p in j["paths"]:
+        to = os.path.dirname(p); t = part(to); os.mkdir(t, 0o700)
+        name = re.sub(r"(\.tar)?\.[A-Za-z0-9]+$", "", os.path.basename(p)) or "unpacked"
+        try:
+            if not shutil.which("bsdtar"):
+                raise No("This needs bsdtar")
+            # bsdtar keeps to its folder: no leading /, no .., and not through links
+            r = subprocess.Popen(["bsdtar", "-x", "--no-same-owner", "--no-fflags", "-f", p, "-C", t], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            v = os.statvfs(to); floor = max(1 << 30, v.f_blocks * v.f_frsize // 50)
+            job.total = 0
+            while r.poll() is None:
+                time.sleep(0.1); v = os.statvfs(to)
+                if job.stop.is_set() or v.f_bavail * v.f_frsize < floor:
+                    r.kill(); r.wait()
+                    if job.stop.is_set():
+                        raise Stopped
+                    raise No("Unpacking that would fill the disk")
+                job.add(0)
+            if r.returncode:
+                raise No("That can't be unpacked. It may be broken or need a password")
+            inside = os.listdir(t)
+            if len(inside) == 1:             # don't make a folder with only a folder in it
+                b = free(to, inside[0]); os.chmod(os.path.join(t, inside[0]), os.lstat(os.path.join(t, inside[0])).st_mode | 0o600) if not os.path.islink(os.path.join(t, inside[0])) else None
+                rename(os.path.join(t, inside[0]), b); os.rmdir(t)
+            else:
+                b = free(to, name); os.chmod(t, 0o755); rename(t, b)
+        except BaseException:
+            scrap(t); raise
+        steps.append(("made", b)); out.append(b)
+    return out
+
+
+def do_undo(j, job, steps):
+    if not undos:
+        raise No("Nothing to undo")
+    label, back = undos.pop(); job.label = "Undid: " + label; out = []
+    while back:
+        s = back[-1]
+        try:
+            if s[0] == "moved":
+                if not there(s[2]):
+                    raise No("It isn't there any more: " + os.path.basename(s[2]))
+                move(s[2], s[1], job); out.append(s[1])
+            elif s[0] == "trashed":
+                out.append(restore(s[1], job))
+            elif s[0] in ("made", "restored") and there(s[1]):
+                trash(s[1], job)             # you may have put something in it since
+        except BaseException:
+            undos.append((label, back)); raise
+        back.pop()
+    return out
+
+
+LABEL = {"copy": "Copied {}", "move": "Moved {}", "trash": "{} is in the Trash", "restore": "Put back {}", "rename": "Renamed {}", "folder": "Made a folder", "zip": "Zipped {}", "unzip": "Unpacked {}", "undo": "Undo"}
+RUN = {"copy": "Copying {}", "move": "Moving {}", "zip": "Zipping {}", "unzip": "Unpacking {}"}
+work, running = queue.Queue(), {}
+
+
+def doer():
+    while True:
+        j = work.get(); w = j.get("what"); steps = []
+        what = plural(j["paths"]) if j.get("paths") else ""
+        job = running.get(j.get("id")) or Job(j, ""); job.label = RUN.get(w, LABEL.get(w, "")).format(what); job.began = time.time()
+        try:
+            if w not in LABEL:
+                raise No("Unknown")
+            if job.stop.is_set():
+                raise Stopped
+            r = globals()["do_" + w](j, job, steps)
+            if r is None:                    # asked what to do about names that are taken
+                continue
+            if w != "undo":
+                job.label = LABEL[w].format(what)
+            if steps:
+                undos.append((job.label, steps))
+            job.done = job.total; job.tell("done", paths=r, undo=bool(steps), what=w)
+        except Exception as e:
+            if steps:
+                undos.append((LABEL[w].format(what) + " (part of it)", steps))
+            job.tell("stopped" if isinstance(e, Stopped) else "error", text="Stopped" if isinstance(e, Stopped) else words(e), undo=bool(steps), what=w)
+            if not isinstance(e, (No, Stopped, OSError)):
+                import traceback; traceback.print_exc()
+        finally:
+            running.pop(j.get("id"), None)
+
+
+# ---------- looking ----------
+here = {"dir": None, "stamp": None, "hidden": False}
+
+
+def ls(d, hidden):
+    here.update(dir=d, hidden=hidden)
+    if d == "trash:":
+        rows, places = [], {}
+        for b in bins():
+            try:
+                for e in os.scandir(b + "/files"):
+                    try:
+                        o, _ = from_trash(e.path)
+                    except No:
+                        o = ""
+                    st = e.stat(follow_symlinks=False); rows.append([e.name, "d" if e.is_dir(follow_symlinks=False) else mapd.kind(e.name), int(os.lstat(f"{b}/info/{e.name}.trashinfo").st_mtime) if o else 0, st.st_size, 0]); places[e.name] = [e.path, o]
+            except OSError:
+                pass
+        here["stamp"] = trash_stamp(); say(r="ls", dir=d, rows=rows, places=places, error=""); return
+    try:
+        here["stamp"] = os.stat(d).st_mtime_ns; rows = []
+        with os.scandir(d) as it:
+            for e in it:
+                if e.name[0] == "." and (not hidden or e.name.startswith(".lumen-part-")):
+                    continue
+                try:
+                    sub, st = e.is_dir(), e.stat()
+                except OSError:
+                    sub, st = False, None
+                rows.append([e.name, "d" if sub else mapd.kind(e.name), int(st.st_mtime) if st else 0, st.st_size if st else 0, int(e.is_symlink())])
+        say(r="ls", dir=d, rows=rows, error="")
+    except OSError as e:
+        say(r="ls", dir=d, rows=[], error="gone" if isinstance(e, FileNotFoundError) else "closed")
+
+
+def trash_stamp():
+    return [os.stat(b + "/files").st_mtime_ns for b in bins() if os.path.isdir(b + "/files")]
+
+
+def watcher():
+    while True:
+        time.sleep(0.6); d = here["dir"]
+        if not d:
+            continue
+        try:
+            s = trash_stamp() if d == "trash:" else os.stat(d).st_mtime_ns
+        except OSError:
+            s = "gone"
+        if s != here["stamp"] and d == here["dir"]:
+            if s == "gone" and here["stamp"] == "gone":
+                continue
+            ls(d, here["hidden"])
+            if s == "gone":
+                here["stamp"] = "gone"
+
+
+peeks = queue.LifoQueue()
+
+
+def peeker():
+    while True:
+        j = peeks.get()
+        try:
+            if j["q"] == "weigh":
+                n = size = 0; st = [j["dir"]]; end = time.time() + 20
+                while st and time.time() < end:
+                    try:
+                        with os.scandir(st.pop()) as it:
+                            for e in it:
+                                n += 1
+                                if e.is_dir(follow_symlinks=False): st.append(e.path)
+                                else: size += e.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        pass
+                say(r="weigh", dir=j["dir"], n=n, size=size, more=bool(st)); continue
+            best, n = [], 0
+            with os.scandir(j["dir"]) as it:
+                for e in it:
+                    if e.name[0] == ".":
+                        continue
+                    n += 1
+                    if n <= 600 and mapd.kind(e.name) in "ivp" and e.is_file():
+                        best.append((e.stat().st_mtime, e.path))
+            best.sort(reverse=True)
+            say(r="peek", dir=j["dir"], n=n, pics=[p for p in (mapd.preview(p, mapd.kind(p), int(t)) for t, p in best[:3]) if p])
+        except Exception:
+            say(r="peek", dir=j["dir"], n=-1, pics=[])
+
+
+def places():
+    out = [["Home", HOME, "home"]]
+    dirs = {}
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config", "user-dirs.dirs")) as f:
+            dirs = dict(re.findall(r'^XDG_(\w+)_DIR="\$HOME/([^"]+)"', f.read(), re.M))
+    except OSError:
+        pass
+    for k, n, i in (("DOWNLOAD", "Downloads", "download"), ("DOCUMENTS", "Documents", "description"), ("PICTURES", "Pictures", "image"), ("VIDEOS", "Videos", "movie"), ("MUSIC", "Music", "music_note")):
+        p = os.path.join(HOME, dirs.get(k, n))
+        if os.path.isdir(p) and p != HOME:
+            out.append([os.path.basename(p), p, i])
+    for n, i in (("Projects", "deployed_code"), ("Work", "work")):
+        if os.path.isdir(f"{HOME}/{n}"):
+            out.append([n, f"{HOME}/{n}", i])
+    base = f"/run/media/{os.environ.get('USER', '')}"
+    if os.path.isdir(base):
+        out += [[n, f"{base}/{n}", "usb"] for n in sorted(os.listdir(base)) if os.path.ismount(f"{base}/{n}")]
+    say(r="places", list=out + [["Trash", "trash:", "delete"]])
+
+
+looks = queue.Queue()
+
+
+def looker():
+    while True:
+        j = looks.get()
+        try:
+            ls(j["dir"], j.get("hidden", False)) if j["q"] == "ls" else places()
+        except Exception as e:
+            print("filed:", repr(e), file=sys.stderr); say(r="ls", dir=j.get("dir"), rows=[], error="closed")
+
+
+def main():
+    for t in [doer, watcher, looker] + [peeker] * 2:
+        threading.Thread(target=t, daemon=True).start()
+    mapd.start()
+    for line in sys.stdin:
+        try:
+            j = json.loads(line); q = j["q"]
+            if q == "do": running[j["id"]] = Job(j, ""); work.put(j)
+            elif q == "stop":
+                if j["id"] in running: running[j["id"]].stop.set()
+            elif q in ("ls", "places"): looks.put(j)
+            elif q in ("peek", "weigh"): peeks.put(j)
+            else: mapd.handle(j)
+        except (ValueError, KeyError, TypeError):
+            continue
+    for r in list(running.values()):         # the window closed: stop tidily, so no half a copy stays behind
+        r.stop.set()
+    end = time.time() + 10
+    while running and time.time() < end:
+        time.sleep(0.05)
+
+
+if __name__ == "__main__":
+    main()

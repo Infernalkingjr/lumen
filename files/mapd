@@ -1,0 +1,512 @@
+#!/usr/bin/python3
+"""mapd: reads your folders for Map. It never changes, moves or deletes anything in them.
+It writes only its own things: where everything sits on the map (~/.local/share/lumen-map)
+and small previews (~/.cache/lumen-map). Talks in lines of JSON over stdin and stdout.
+   mapd [FOLDER]     the folder that is the whole map, home if there's none"""
+import bisect, datetime, hashlib, heapq, io, json, math, os, queue, re, sqlite3, subprocess, sys, threading, time, zipfile
+
+ROOT = os.path.realpath(sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~"))
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "lumen-map")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "lumen-map")
+FIRST = 250                      # of those, from far away
+MOST = 3000                      # things shown in one folder, the newest ones
+SKIP = {"node_modules", "__pycache__"}
+DULL = re.compile(r"/(build|target|cache|caches|dist|out|venv|site-packages|vendor|obj|libraries|assets/objects|Sdk|gradle)(/|$)", re.I)
+KINDS = {"i": "jpg jpeg png webp gif bmp avif tif tiff ico", "v": "mp4 mkv webm mov m4v avi", "a": "mp3 flac ogg opus wav m4a aac", "p": "pdf",
+         "t": "txt md json jsonc json5 toml yaml yml ini conf cfg log py js ts jsx tsx qml java kt kts gradle c h cpp hpp cc rs go lua sh bash zsh fish html css scss xml csv "
+              "mcfunction mcmeta properties sql glsl frag vert fsh vsh srt service desktop patch diff tex",
+         "j": "jar mrpack", "z": "zip gz xz zst tar tgz 7z rar bz2", "m": "blend obj fbx glb gltf stl bbmodel nbt schem schematic litematic"}
+KIND = {"." + e: k for k, es in KINDS.items() for e in es.split()}
+out_lock = threading.Lock()
+
+
+def say(**j):
+    with out_lock:
+        sys.stdout.write(json.dumps(j) + "\n")
+        sys.stdout.flush()
+
+
+# ---------- everything there is, for search and for how big a folder is ----------
+class Index:
+    def __init__(self):
+        self.ready, self.at, self.busy = threading.Event(), 0, threading.Lock()
+        self.dirs, self.names, self.low, self.starts = [], [], "", []
+        self.total, self.newest = {}, {}
+
+    def build(self):
+        if not self.busy.acquire(blocking=False):
+            return
+        try:
+            dirs, parent, names, where, isdir = [ROOT], [-1], [], [], []
+            count, newest = [0], [0]
+            i = 0
+            while i < len(dirs):
+                d = dirs[i]
+                try:
+                    with os.scandir(d) as it:
+                        for e in it:
+                            if e.name[0] == "." or e.name in SKIP:
+                                continue
+                            sub = e.is_dir(follow_symlinks=False)
+                            names.append(e.name); where.append(i); isdir.append(sub)
+                            count[i] += 1
+                            if sub:
+                                dirs.append(d + "/" + e.name if d != "/" else "/" + e.name); parent.append(i); count.append(0); newest.append(0)
+                    newest[i] = os.stat(d).st_mtime
+                except OSError:
+                    pass
+                i += 1
+            for i in range(len(dirs) - 1, 0, -1):    # children come after their parents
+                p = parent[i]
+                count[p] += count[i]
+                if newest[i] > newest[p] and not DULL.search(dirs[i]):
+                    newest[p] = newest[i]
+            clean = [n.replace("\n", " ") for n in names]
+            low = [c.lower() if len(c.lower()) == len(c) else c for c in clean]
+            starts, at = [], 0
+            for n in low:
+                starts.append(at); at += len(n) + 1
+            self.dirs, self.names, self.where, self.isdir, self.low, self.starts = dirs, names, where, isdir, "\n".join(low), starts
+            self.total, self.newest = dict(zip(dirs, count)), dict(zip(dirs, newest))
+            self.at = time.time()
+            say(r="ready", files=len(names) - len(dirs) + 1, folders=len(dirs))
+        finally:
+            self.ready.set(); self.busy.release()
+
+    def find(self, text, most=8):
+        words = text.lower().split()
+        if not words or not self.ready.wait(20):
+            return []
+        dirs, names, where, isdir, low, starts = self.dirs, self.names, self.where, self.isdir, self.low, self.starts
+        now, best = time.time(), {}
+        for main in sorted(set(words), key=len, reverse=True)[:2]:
+            rest, at, seen = [w for w in words if w != main], 0, 0
+            while seen < 60000:
+                at = low.find(main, at)
+                if at < 0:
+                    break
+                i = bisect.bisect_right(starts, at) - 1
+                end = starts[i + 1] - 1 if i + 1 < len(starts) else len(low)
+                name = low[starts[i]:end]
+                pos, at = at - starts[i], end + 1
+                seen += 1
+                d = dirs[where[i]]
+                if rest:
+                    whole = d[len(ROOT):].lower() + "/" + name
+                    if not all(w in whole for w in rest):
+                        continue
+                stem = name.rsplit(".", 1)[0]
+                s = 100 if name == main or stem == main else 70 if pos == 0 else 50 if not name[pos - 1].isalnum() else 20
+                if rest and re.sub(r"[-_. ]+", " ", stem) == " ".join(words):
+                    s = 110
+                s += 25 * sum(w in name for w in rest) + (12 if isdir[i] else 0) - 3 * d[len(ROOT):].count("/") - len(name) / 12
+                s += 14 * math.exp(-(now - self.newest.get(d, 0)) / 86400 / 30)
+                if DULL.search(d):
+                    s -= 45
+                best[i] = s
+            if len(best) >= most:
+                break
+        return [{"dir": dirs[where[i]], "name": names[i], "kind": "d" if isdir[i] else kind(names[i])}
+                for i in heapq.nlargest(most, best, key=best.get)]
+
+
+index = Index()
+DAYS = 120
+
+
+class Days:
+    """Which day each file was last changed. Only the last change is known, so an older one doesn't show."""
+    def __init__(self):
+        self.lock, self.at, self.today, self.by = threading.Lock(), 0, None, {}
+
+    def build(self):
+        index.ready.wait(60)
+        today = datetime.date.today()
+        with self.lock:
+            if self.at >= index.at and self.today == today:
+                return
+            starts = [datetime.datetime.combine(today - datetime.timedelta(days=DAYS - 1 - i), datetime.time()).timestamp() for i in range(DAYS + 1)]
+            dirs, where, isdir, names = index.dirs, index.where, index.isdir, index.names
+            dull = [bool(DULL.search(d)) for d in dirs]
+            by, seen = {}, index.at
+            for i, name in enumerate(names):
+                if isdir[i] or dull[where[i]]:
+                    continue
+                try:
+                    t = os.stat(dirs[where[i]] + "/" + name, follow_symlinks=False).st_mtime
+                except OSError:
+                    continue
+                if starts[0] <= t < starts[-1]:
+                    c = by.setdefault(DAYS - bisect.bisect_right(starts, t), {})
+                    c[where[i]] = c.get(where[i], 0) + 1
+                if i % 2000 == 0:
+                    time.sleep(0)            # the map comes first
+            self.by, self.dirs, self.at, self.today = by, dirs, seen, today
+
+    def bars(self):
+        self.build()
+        return [sum(self.by.get(i, {}).values()) for i in range(DAYS)]
+
+    def day(self, ago):
+        """→ every folder with something from that day in it, and the ones where most happened"""
+        self.build()
+        lit, top = {}, {}
+        for i, n in self.by.get(ago, {}).items():
+            d = self.dirs[i]
+            parts = d[len(ROOT):].strip("/").split("/")
+            if parts[0]:
+                g = "/".join(parts[:2]); top[g] = top.get(g, 0) + n
+            while len(d) >= len(ROOT):
+                lit[d] = lit.get(d, 0) + n
+                if d == ROOT:
+                    break
+                d = os.path.dirname(d)
+        base = ROOT.rstrip("/")
+        return lit, [{"dir": base + "/" + os.path.dirname(g) if "/" in g else ROOT, "name": g.split("/")[-1], "n": n} for g, n in heapq.nlargest(5, top.items(), key=lambda x: x[1])]
+
+
+days = Days()
+
+
+def kind(name):
+    return KIND.get(os.path.splitext(name)[1].lower(), "o")
+
+
+# ---------- where things sit ----------
+class Places:
+    """Everything keeps its place. Big, busy folders start in the middle, and new things go to the nearest free spot."""
+    def __init__(self):
+        os.makedirs(DATA, exist_ok=True)
+        self.db = sqlite3.connect(DATA + "/places.db", check_same_thread=False)
+        self.db.execute("create table if not exists places (dir text primary key, spots text)")
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def key(d):
+        return d.encode("utf-8", "surrogateescape").hex() if any(0xD800 <= ord(c) < 0xE000 for c in d) else d
+
+    def load(self, d):
+        with self.lock:
+            r = self.db.execute("select spots from places where dir = ?", (self.key(d),)).fetchone()
+        try:
+            j = json.loads(r[0]) if r else None
+            return (int(j["n"]), {k: tuple(v) for k, v in j["at"].items()}) if j else (0, {})
+        except (ValueError, KeyError, TypeError):
+            return 0, {}
+
+    def save(self, d, n, at):
+        with self.lock:
+            self.db.execute("insert or replace into places values (?, ?)", (self.key(d), json.dumps({"n": n, "at": at})))
+            self.db.commit()
+
+    def arrange(self, d, items):
+        """items: [(name, span)], the most important first. → n, {name: (x, y, span)}"""
+        n, old = self.load(d)
+        want = dict(items)
+        at = {k: v for k, v in old.items() if k in want}
+        new = [(k, s) for k, s in items if k not in at]
+        if not new and len(at) == len(old):
+            return n, at
+        need = max(2, math.ceil(math.sqrt(sum(v[2] ** 2 for v in at.values()) + sum(s * s for _, s in new)) * 1.04))
+        if not at:
+            n = need
+        while True:
+            got = self.fit(n, at, new)
+            if got is not None:
+                break
+            if at:                       # one more ring around what's there, so nothing trades places
+                n += 2; at = {k: (x + 1, y + 1, s) for k, (x, y, s) in at.items()}
+            else:
+                n += 1
+        if not at:                       # the first time: cut the empty edge off and put it in the middle
+            x0, y0 = min(v[0] for v in got.values()), min(v[1] for v in got.values())
+            w, h = max(v[0] + v[2] for v in got.values()) - x0, max(v[1] + v[2] for v in got.values()) - y0
+            n = max(w, h, 2)
+            got = {k: (x - x0 + (n - w) // 2, y - y0 + (n - h) // 2, s) for k, (x, y, s) in got.items()}
+        self.save(d, n, got)
+        return n, got
+
+    @staticmethod
+    def fit(n, at, new):
+        full = bytearray(n * n)
+        for x, y, s in at.values():
+            for j in range(y, min(n, y + s)):
+                full[j * n + x:j * n + min(n, x + s)] = b"\1" * (min(n, x + s) - x)
+        got, orders, cursor = dict(at), {}, {}
+        for name, s in new:
+            if s not in orders:
+                mid = (n - s) / 2
+                orders[s] = sorted(((x, y) for y in range(n - s + 1) for x in range(n - s + 1)), key=lambda p: ((p[0] - mid) ** 2 + (p[1] - mid) ** 2, p))
+                cursor[s] = 0
+            order, i = orders[s], cursor[s]
+            while i < len(order):
+                x, y = order[i]
+                if not any(full[j * n + x:j * n + x + s].count(1) for j in range(y, y + s)):
+                    break
+                i += 1
+            else:
+                return None
+            cursor[s] = i                # spots before this one only get fuller
+            for j in range(y, y + s):
+                full[j * n + x:j * n + x + s] = b"\1" * s
+            got[name] = (x, y, s)
+        return got
+
+
+places = Places()
+known = {}                               # dir → (mtime, names) as last sent
+
+
+def read(d, hidden=False, must=None):
+    stamp = os.stat(d).st_mtime_ns
+    rows = []
+    with os.scandir(d) as it:
+        for e in it:
+            if (e.name[0] == "." or e.name in SKIP) and not hidden and e.name != must:
+                continue
+            try:
+                sub, st = e.is_dir(), e.stat()
+            except OSError:              # a link to nowhere
+                sub, st = False, None
+            rows.append((e.name, sub, st.st_mtime if st else 0, st.st_size if st else 0))
+    return stamp, rows
+
+
+def listing(d, hidden=False, must=None, full=False, fresh=False):
+    try:
+        stamp, rows = read(d, hidden, must)
+    except OSError as e:
+        say(r="list", dir=d, n=1, items=[], more=0, error="gone" if isinstance(e, FileNotFoundError) else "closed")
+        return
+    index.ready.wait(20)
+    now = time.time()
+    newest = lambda r: max(r[2], index.newest.get(os.path.join(d, r[0]), 0)) if r[1] else r[2]
+    rows.sort(key=lambda r: (r[0] != must, not r[1], -newest(r)))
+    more, rows = max(0, len(rows) - MOST), rows[:MOST]
+    folders = sum(r[1] for r in rows)
+
+    def weigh(r):
+        if not r[1]:
+            return 0
+        fresh_ = math.exp(-max(0, now - newest(r)) / 86400 / 25)
+        return 0.6 * fresh_ + 0.4 * min(1, math.log10(1 + index.total.get(os.path.join(d, r[0]), 0)) / 4)
+
+    def span(r):
+        if not r[1]:
+            return 1
+        w = weigh(r)
+        return 2 if folders > 60 else 4 if w > 0.78 else 3 if w > 0.45 else 2
+
+    rows.sort(key=lambda r: (r[0] != must, not r[1], -span(r), -weigh(r), -r[2]))
+    n, at = places.arrange(d, [(r[0], span(r)) for r in rows])
+    names = {r[0] for r in rows}
+    before = known.get(d)
+    new = sorted(names - before[1]) if fresh and before else []
+    known[d] = (stamp, names, hidden, full)
+    if not full:
+        more += max(0, len(rows) - FIRST); rows = rows[:FIRST]
+    say(r="list", dir=d, n=n, more=more, new=new[:50],
+        items=[[r[0], "d" if r[1] else kind(r[0]), *at[r[0]], int(newest(r)), r[3], index.total.get(os.path.join(d, r[0]), -1) if r[1] else 0] for r in rows])
+
+
+# ---------- previews ----------
+W, H, R = 480, 300, 26
+jobs = queue.LifoQueue()                 # the last asked is what's on screen now
+
+
+def rounded(im, contain=False):
+    from PIL import Image, ImageDraw, ImageOps
+    im = im.convert("RGBA")
+    if contain:
+        im = ImageOps.contain(im, (H * 3 // 5, H * 3 // 5), Image.NEAREST if max(im.size) <= 64 else Image.LANCZOS)
+        page = Image.new("RGBA", (W, H)); page.paste(im, ((W - im.width) // 2, (H - im.height) * 2 // 5)); return page
+    # a tall page is more use from its top
+    im = ImageOps.fit(im, (W, H), Image.LANCZOS, centering=(0.5, 0.5 if im.height < im.width * 1.2 else 0.15))
+    mask = Image.new("L", (W * 2, H * 2)); ImageDraw.Draw(mask).rounded_rectangle((0, 0, W * 2 - 1, H * 2 - 1), R * 2, fill=255)
+    from PIL import ImageChops
+    im.putalpha(ImageChops.multiply(im.getchannel("A"), mask.resize((W, H), Image.LANCZOS)))
+    return im
+
+
+def grab(cmd):
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=25)
+    return io.BytesIO(r.stdout) if r.stdout else None
+
+
+def jar_icon(path):
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+
+        def take(n, most=4 << 20):
+            n = n.lstrip("./") if isinstance(n, str) else ""
+            return z.read(n) if n in names and z.getinfo(n).file_size <= most else None
+        icon = None
+        for meta in ("fabric.mod.json", "quilt.mod.json"):
+            raw = take(meta, 1 << 20)
+            if raw:
+                try:
+                    j = json.loads(raw, strict=False)
+                    icon = j.get("icon") or j.get("quilt_loader", {}).get("metadata", {}).get("icon")
+                    if isinstance(icon, dict):
+                        icon = icon[max(icon, key=lambda k: int(k) if k.isdigit() else 0)]
+                except (ValueError, AttributeError, KeyError):
+                    pass
+        for n in (icon, "pack.png", "icon.png", "logo.png"):
+            data = take(n) if n else None
+            if data:
+                return io.BytesIO(data)
+
+
+def preview(path, k, mt):
+    target = os.path.join(CACHE, "thumbs", hashlib.sha1(f"{path}\0{mt}".encode("utf-8", "surrogateescape")).hexdigest() + ".webp")
+    if os.path.isfile(target):
+        return target if os.path.getsize(target) else ""
+    if not os.path.isfile(path):         # a pipe would never end
+        return ""
+    src = None
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = 150_000_000
+    try:
+        if k == "i":
+            src = path
+        elif k == "v":
+            src = grab(["ffmpeg", "-v", "error", "-ss", "1", "-i", "file:" + path, "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe", "-c:v", "png", "-"]) \
+                or grab(["ffmpeg", "-v", "error", "-i", "file:" + path, "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe", "-c:v", "png", "-"])
+        elif k == "a":
+            src = grab(["ffmpeg", "-v", "error", "-i", "file:" + path, "-an", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"])
+        elif k == "p":
+            src = grab(["pdftoppm", "-f", "1", "-l", "1", "-scale-to", "900", "-png", "--", path])
+        elif k in "jz":
+            src = jar_icon(path) if path.lower().endswith((".jar", ".zip", ".mrpack")) else None
+        im = None
+        if src:
+            im = Image.open(src)
+            if k == "i":
+                im.draft("RGB", (W * 2, H * 2))
+            from PIL import ImageOps
+            im = rounded(ImageOps.exif_transpose(im), contain=k in "jz" or (k == "i" and max(im.size) <= 128))
+    except Exception:                    # any broken file is only a file without a picture
+        im = None
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    tmp = f"{target}.{threading.get_ident()}"
+    if im:
+        im.save(tmp, "WEBP", quality=82, method=2)
+    else:
+        open(tmp, "w").close()           # don't try again until it changes
+    os.replace(tmp, target)
+    return target if im else ""
+
+
+def words(path):
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(6000)
+    except OSError:
+        return ""
+    if b"\0" in raw:
+        return ""
+    lines = raw.decode("utf-8", "replace").expandtabs(4).splitlines()[:60]
+    return "\n".join(l[:110] for l in lines)
+
+
+def worker():
+    while True:
+        j = jobs.get()
+        try:
+            if j["q"] == "text":
+                say(r="text", path=j["path"], text=words(j["path"]))
+            else:
+                say(r="thumb", path=j["path"], src=preview(j["path"], j["kind"], j["mt"]))
+        except Exception as e:
+            print("mapd:", e, file=sys.stderr)
+            say(r=j["q"], path=j["path"], src="", text="")
+
+
+watching = []
+
+
+def watch():
+    while True:
+        time.sleep(1.5)
+        for d in list(watching):
+            old = known.get(d)
+            try:
+                if old and os.stat(d).st_mtime_ns != old[0]:
+                    listing(d, old[2], full=old[3], fresh=True)
+            except OSError:
+                if old:
+                    known.pop(d, None); listing(d)
+
+
+lists, finds = queue.Queue(), queue.Queue()
+
+
+def lister():
+    while True:
+        j = lists.get()
+        try:
+            listing(j["dir"], j.get("hidden", False), j.get("must"), j.get("full", False))
+        except Exception as e:
+            print("mapd:", e, file=sys.stderr)
+            say(r="list", dir=j["dir"], n=1, items=[], more=0, error="closed")
+
+
+def finder():
+    while True:
+        j = finds.get()
+        while not finds.empty():         # only the last letters matter
+            j = finds.get()
+        say(r="find", s=j["s"], hits=index.find(j["s"]))
+        if time.time() - index.at > 60:
+            threading.Thread(target=index.build, daemon=True).start()
+
+
+asked = queue.Queue()
+
+
+def historian():
+    while True:
+        j = asked.get()
+        while not asked.empty():             # while the slider moves, only where it is now matters
+            k = asked.get()
+            if j["q"] == "days" and k["q"] == "day":
+                say(r="days", bars=days.bars())
+            j = k
+        try:
+            if j["q"] == "days":
+                say(r="days", bars=days.bars())
+            else:
+                lit, top = days.day(int(j["ago"]))
+                say(r="day", ago=j["ago"], lit=lit, top=top)
+        except Exception as e:
+            print("mapd:", e, file=sys.stderr)
+
+
+def start():
+    say(r="root", dir=ROOT)
+    for t in [index.build, watch, lister, finder, historian] + [worker] * 3:
+        threading.Thread(target=t, daemon=True).start()
+
+
+def handle(j):
+    q = j["q"]
+    if q == "list": lists.put(j)
+    elif q == "find": finds.put(j)
+    elif q in ("days", "day"): asked.put(j)
+    elif q in ("thumb", "text"): jobs.put(j)
+    elif q == "watch": watching[:] = j["dirs"][:300]
+
+
+def main():
+    start()
+    for line in sys.stdin:
+        try:
+            handle(json.loads(line))
+        except (ValueError, KeyError, TypeError):
+            continue
+
+
+if __name__ == "__main__":
+    main()
