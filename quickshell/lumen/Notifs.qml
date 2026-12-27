@@ -46,20 +46,18 @@ Singleton {
         popups = [];
     }
 
-    // Game mode: they wait, and come up together when it ends.
-    property var held: []
-    Connections {
-        target: Game
-        function onOnChanged() {
-            if (Game.on) return;
-            const list = root.held; root.held = [];
-            for (const n of list.slice(-5)) if (root.history.includes(n)) root.pop(n);
-        }
+    // Game mode and the focus timer: they wait, and come up together when it ends.
+    readonly property bool quiet: Game.on || Focus.quiet
+    onQuietChanged: {
+        if (quiet) return;
+        const list = held; held = [];
+        for (const n of list.slice(-5)) if (history.includes(n)) pop(n);
     }
+    property var held: []
 
     // show it in the island for a few seconds
     function pop(n) {
-        if (!n.always && Game.on && !Lumen.dnd && n.urgency !== NotificationUrgency.Critical) { held = [...held, n].slice(-20); return }
+        if (!n.always && quiet && !Lumen.dnd && n.urgency !== NotificationUrgency.Critical) { held = [...held, n].slice(-20); return }
         if (!n.always && Lumen.dnd && n.urgency !== NotificationUrgency.Critical) return;
         expiry[n.id] = n.sticky ? Infinity : Date.now() + (n.expireTimeout > 0 ? Math.min(n.expireTimeout, n.plain ? 30000 : Math.max(8000, Prefs.popup * 1000)) : Prefs.popup * 1000);
         const all = [n, ...popups];

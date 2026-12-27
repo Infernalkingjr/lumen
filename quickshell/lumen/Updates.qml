@@ -85,17 +85,23 @@ Singleton {
         id: fresh
         path: Lumen.home + "/.cache/lumen/whats-new"
         printErrors: false
-        onLoaded: root.show = true
+        onLoaded: if (!root.show) root.show = "whatsnew"
     }
-    property bool show: false
+    // left by the installer the first time: the tour
+    FileView {
+        path: Lumen.home + "/.cache/lumen/welcome"
+        printErrors: false
+        onLoaded: root.show = "welcome"
+    }
+    property string show: ""
     Timer {
         interval: 2500; repeat: true
-        running: root.show && root.mine !== ""
+        running: root.show !== "" && (root.show === "welcome" || root.mine !== "")
         onTriggered: {
             if (Lumen.panel !== "" || Game.on || Sys.locked) return;
-            root.show = false;
-            Quickshell.execDetached(["rm", "-f", Lumen.home + "/.cache/lumen/whats-new"]);
-            Lumen.panel = "whatsnew";
+            const p = root.show; root.show = "";
+            Quickshell.execDetached(["rm", "-f", Lumen.home + "/.cache/lumen/whats-new", Lumen.home + "/.cache/lumen/welcome"]);
+            Lumen.panel = p;
         }
     }
     FileView {

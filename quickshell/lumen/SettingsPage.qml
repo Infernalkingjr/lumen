@@ -52,6 +52,27 @@ Item {
             RowLayout { id: slot; Layout.fillWidth: false }
         }
     }
+    // a theme, one step at a time
+    component ThemePick: Row_ {
+        id: tp
+        property string key
+        readonly property int at: Lumen.themes.findIndex(t => t.id === Prefs.all[key])
+        readonly property var th: Lumen.themes[at] ?? null
+        function step(by) { const n = Lumen.themes.length; if (n) Prefs.set(key, Lumen.themes[at < 0 ? 0 : (at + by + n) % n].id) }
+        IconButton { icon: "chevron_left"; onClicked: tp.step(-1) }
+        Rectangle {
+            implicitWidth: 170; implicitHeight: 32; radius: 16
+            color: tp.th?.bg ?? Theme.surface2; border.width: 1; border.color: Theme.alpha(tp.th?.accent !== undefined ? Qt.color(tp.th.accent) : Theme.text, 0.5)
+            RowLayout {
+                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                spacing: 8
+                Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 5; color: tp.th?.accent ?? Theme.accent }
+                Label { text: tp.th?.name ?? "Not there any more"; color: tp.th?.text ?? Theme.text; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold; Layout.fillWidth: true }
+            }
+        }
+        IconButton { icon: "chevron_right"; onClicked: tp.step(1) }
+    }
+    function hours(list) { return list.map(h => ({ v: h, name: Prefs.clock12 ? (h % 12 || 12) + (h < 12 ? " AM" : " PM") : h + ":00" })) }
     component Toggle: Row_ {
         id: tg
         property string key
@@ -95,9 +116,21 @@ Item {
         ColumnLayout {
             spacing: 8
             Row_ { icon: "palette"; title: "Theme"; about: Theme.name; PillButton { text: "Change"; onClicked: Lumen.studioTab = "themes" } }
+            Row_ {
+                icon: "routine"; title: "Light and dark by time"; about: "One theme for the day, another for the night"
+                Switch { on: Prefs.autoTheme; onToggled: DayNight.toggle() }
+            }
+            ThemePick { visible: Prefs.autoTheme; key: "dayTheme"; icon: "light_mode"; title: "Day"; about: "A theme you pick yourself stays until the next switch" }
+            Choice { visible: Prefs.autoTheme; key: "dayAt"; icon: "schedule"; title: "Day starts at"; options: page.hours([5, 6, 7, 8, 9]) }
+            ThemePick { visible: Prefs.autoTheme; key: "nightTheme"; icon: "dark_mode"; title: "Night" }
+            Choice { visible: Prefs.autoTheme; key: "nightAt"; icon: "schedule"; title: "Night starts at"; options: page.hours([17, 18, 19, 20, 21, 22]) }
             Row_ { icon: "image"; title: "Wallpaper"; PillButton { text: "Change"; onClicked: Lumen.studioTab = "walls" } }
             Choice { key: "textSize"; icon: "format_size"; title: "Text size"; options: [{ v: 0.92, name: "Small" }, { v: 1, name: "Normal" }, { v: 1.12, name: "Large" }] }
             Choice { key: "opacity"; icon: "opacity"; title: "Island background"; options: [{ v: 1, name: "Solid" }, { v: 0.85, name: "Glass" }, { v: 0.7, name: "Clear" }] }
+            Row_ {
+                icon: "lock"; title: "Lock screen"
+                Chips { options: [{ v: "simple", name: "Simple" }, { v: "clock", name: "Big clock" }]; value: Lumen.lockId; onPicked: v => Lumen.setLock(v) }
+            }
             Toggle { key: "animations"; icon: "animation"; title: "Animations"; about: "The island and its menus. Windows keep theirs" }
         }
     }
@@ -187,6 +220,7 @@ Item {
                 about: Updates.loginNew ? "There's a new version" : Updates.loginHere ? "Run it again after changing your wallpaper or theme" : "One that matches Lumen. It asks for your password"
                 PillButton { text: Updates.loginNew ? "Update" : Updates.loginHere ? "Match my wallpaper" : "Install"; primary: Updates.loginNew; busy: Updates.loginBusy; enabled: !Updates.loginBusy; onClicked: Updates.installLogin() }
             }
+            Row_ { icon: "tour"; title: "The tour"; about: "The first steps again"; PillButton { text: "Show"; onClicked: Lumen.panel = "welcome" } }
             Toggle { key: "checkUpdates"; icon: "update"; title: "Look for updates once a day"; about: "Nothing is installed until you press Update" }
             Choice { key: "low"; visible: Sys.hasBattery; icon: "battery_2_bar"; title: "Low battery warning"; options: [10, 15, 20, 30].map(n => ({ v: n, name: n + "%" })) }
             Choice { key: "last"; visible: Sys.hasBattery; icon: "battery_alert"; title: "Last warning"; about: "Stays until you plug in"; options: [3, 5, 8].map(n => ({ v: n, name: n + "%" })) }

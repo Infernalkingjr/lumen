@@ -89,7 +89,7 @@ Variants {
         // ---------- the island ----------
         readonly property Item current: ({
             compact: compactView, hover: compactView, osd: osdView, notif: notifView,
-            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader
+            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, welcome: tourLoader
         })[mode] ?? compactView
 
         // The island hangs from the top edge like a notch: it's pushed up by `lift` so its top
@@ -204,6 +204,20 @@ Variants {
                     }
 
                     Item { id: gap; visible: win.notch !== null; implicitWidth: win.notchW; implicitHeight: 1 }
+
+                    // the focus timer
+                    Item {
+                        visible: Focus.on
+                        implicitWidth: focusRow.implicitWidth; implicitHeight: win.bar
+                        RowLayout {
+                            id: focusRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+                            Ring { size: 16; line: 2.5; value: Focus.on ? Focus.left / Focus.total : 0; color: Focus.paused ? Theme.subtext : Theme.accent }
+                            Label { text: Focus.clock; color: Focus.paused ? Theme.subtext : Theme.text; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Lumen.openMenu("focus") }
+                    }
 
                     // the newest thing a connected app is doing
                     RowLayout {
@@ -425,6 +439,7 @@ Variants {
             PanelSlot { id: powerLoader; name: "power"; mode: win.mode; source: "PowerPanel.qml" }
             PanelSlot { id: overviewLoader; name: "overview"; mode: win.mode; source: "OverviewPanel.qml" }
             PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; source: "WhatsNewPanel.qml" }
+            PanelSlot { id: tourLoader; name: "welcome"; mode: win.mode; source: "WelcomePanel.qml" }
             }
         }
 

@@ -22,7 +22,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(lumen .. " init")
     -- KDE's look is for KDE's apps, not for the shell
     hl.exec_cmd("env -u QT_QPA_PLATFORMTHEME " .. lumen .. " start")
-    hl.exec_cmd(HOME .. "/.local/bin/lumen-do welcome")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
 end)

@@ -9,7 +9,7 @@ ShellRoot {
     Background {}
     DesktopWidgets {}
     Island {}
-    Component.onCompleted: { Clips.items; Updates.mine } // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -21,6 +21,12 @@ ShellRoot {
         function menu(name: string): void { if (name === "record" && Sys.recording) Sys.toggleRecording(); else Lumen.openMenu(name) }
         function overview(): void { Lumen.toggle("overview") }
         function whatsnew(): void { Lumen.toggle("whatsnew") }
+        function welcome(): void { Lumen.toggle("welcome") }
+        // minutes, or "stop", "pause", "resume". Nothing opens the menu
+        function focus(what: string): void {
+            if (what === "stop") Focus.stop(); else if (what === "pause") Focus.pause(); else if (what === "resume") Focus.resume();
+            else if (Number(what) > 0) Focus.start(Math.round(Number(what))); else Lumen.openMenu("focus");
+        }
         function control(): void { Lumen.toggle("control") }
         function power(): void { Lumen.toggle("power") }
         function studio(tab: string): void { Lumen.openStudio(tab || "themes") }

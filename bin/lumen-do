@@ -34,12 +34,6 @@ browser)
     for b in firefox chromium brave; do command -v $b >/dev/null && exec setsid $b >/dev/null 2>&1; done
     notify "No browser found" "Install one from the app store (Super+Alt+Space)" ;;
 
-welcome)
-    # once, at the first login
-    seen=~/.config/lumen/welcomed; [ -e "$seen" ] && exit 0
-    sleep 4
-    notify -t 60000 "Welcome to Lumen" "Super is the Command key on a Mac. Super+Space opens apps, Super+W closes a window, Super+K shows every shortcut." && touch "$seen" ;;
-
 webapp) exec setsid xdg-open "$2" >/dev/null 2>&1 ;;
 
 screenshot)

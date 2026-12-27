@@ -13,15 +13,16 @@ Singleton {
     readonly property string wallDir: home + "/Pictures/Wallpapers"
     readonly property string thumbDir: home + "/.cache/lumen/thumbs"
 
-    property string panel: ""          // launcher | studio | control | power | overview | whatsnew | ""
+    property string panel: ""          // launcher | studio | control | power | overview | whatsnew | welcome | ""
     property string launcherStart: ""  // what the launcher opens with: ";" clipboard, ":" emoji
-    property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project
+    property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project | focus
     property string studioTab: "themes" // themes | walls | widgets | discover | apps | settings | keys
     property string settingsGroup: "look" // look | island | notifs | desktop | system
     property string wallpaper: ""
     property string themeId: ""
     property var themes: []
     property string cursorId: "lumen"
+    property string lockId: "clock"   // simple | clock
     property var cursors: []
     property bool dnd: false
     property bool islandHidden: false
@@ -35,13 +36,35 @@ Singleton {
     }
     function close() { panel = "" }
     function openLauncher(start) { launch(start, "") }
-    function openMenu(name) { if (["capture", "record", "share", "reminder", "task", "project"].includes(name)) launch("", name) }
+    function openMenu(name) { if (["capture", "record", "share", "reminder", "task", "project", "focus"].includes(name)) launch("", name) }
     function launch(start, menu) {
         if (panel === "launcher" && launcherStart === start && launcherMenu === menu) { panel = ""; return }
         panel = ""; launcherStart = start; launcherMenu = menu; panel = "launcher";
     }
     function lumen(args) { Quickshell.execDetached([bin].concat(args)) }
-    function setTheme(id) { themeId = id; lumen(["theme", "set", id]) }
+    // one at a time: two at once could finish in the wrong order
+    property string nextTheme: ""
+    function setTheme(id) { themeId = id; if (themeSetter.running) { nextTheme = id; return } themeSetter.command = [bin, "theme", "set", id]; themeSetter.running = true }
+    Process { id: themeSetter; onExited: { const id = root.nextTheme; root.nextTheme = ""; if (id) Qt.callLater(() => root.setTheme(id)) } }
+    function setLock(id) { lockId = id; lumen(["lock", "set", id]) }
+    function listThemes() { if (themeProc.running) themeProc.again = true; else themeProc.running = true }
+    // themes from and for friends. note(text, bad) says how it went
+    signal themeNote(string text, bool bad)
+    function addTheme() { if (!sharing.running) { sharing.command = [bin, "theme", "add", "paste"]; sharing.running = true } }
+    function shareTheme(id) { if (!sharing.running) { sharing.command = [bin, "theme", "share", id]; sharing.running = true } }
+    function removeTheme(id) { if (!sharing.running) { sharing.command = [bin, "theme", "rm", id]; sharing.running = true } }
+    Process {
+        id: sharing
+        stdout: StdioCollector { id: sharingOut }
+        stderr: StdioCollector { id: sharingErr }
+        onExited: code => {
+            const what = command[2];
+            if (code !== 0) { root.themeNote(sharingErr.text.trim().split("\n").pop().replace(/^lumen: /, "").replace(/^./, c => c.toUpperCase()), true); return }
+            if (what === "share") { root.themeNote("Copied, so you can paste it to a friend. It's in Downloads too", false); return }
+            root.listThemes();
+            if (what === "add") { root.setTheme(sharingOut.text.trim()); root.themeNote("Added", false) }
+        }
+    }
     function setCursor(id) { cursorId = id; lumen(["cursor", "set", id]) }
     function setWallpaper(path) { wallpaper = path; lumen(["wall", "set", path]) }
     function exec(cmd) { Quickshell.execDetached(["sh", "-c", cmd]) }
@@ -78,8 +101,9 @@ Singleton {
             try {
                 const s = JSON.parse(text());
                 root.wallpaper = s.wallpaper ?? "";
-                root.themeId = s.theme ?? "";
+                if (!root.nextTheme) root.themeId = s.theme ?? "";
                 root.cursorId = s.cursor ?? "lumen";
+                root.lockId = s.lock ?? "clock";
             } catch (e) {}
         }
     }
@@ -91,6 +115,8 @@ Singleton {
     }
     Process {
         id: themeProc
+        property bool again: false
+        onExited: if (again) { again = false; Qt.callLater(() => themeProc.running = true) }
         running: true
         command: [root.bin, "theme", "list"]
         stdout: StdioCollector {

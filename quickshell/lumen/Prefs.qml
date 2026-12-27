@@ -25,6 +25,11 @@ Singleton {
     readonly property int low: all.low
     readonly property int last: all.last
     readonly property bool checkUpdates: all.checkUpdates
+    readonly property bool autoTheme: all.autoTheme
+    readonly property string dayTheme: all.dayTheme
+    readonly property string nightTheme: all.nightTheme
+    readonly property int dayAt: all.dayAt
+    readonly property int nightAt: all.nightAt
     readonly property bool changed: Object.keys(saved).length > 0
 
     function set(key, value) {

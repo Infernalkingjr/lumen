@@ -126,8 +126,12 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 <tr><td><img src="assets/theme-rose-pine.webp"/></td><td><img src="assets/theme-everforest.webp"/></td></tr>
 </table></div>
 
+**Make your own:** in **Studio → Themes**, pick the colours and watch the whole island change with them. Yours can be sent to a friend as a file, and they press **Add a friend's** after copying it.
+
+<div align="center"><img src="assets/maker.webp" width="800" alt="The theme maker"/></div>
+
 > [!TIP]
-> To make your own, copy one of the files above into `~/.config/lumen/themes`, change the colours, and pick it in Studio.
+> **Settings → Look → Light and dark by time** switches between a day theme and a night theme by itself.
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 
@@ -143,9 +147,13 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 <tr><td><img src="assets/widgets.webp"/></td><td><img src="assets/settings.webp"/></td></tr>
 <tr><td align="center">Launcher</td><td align="center">Emoji</td></tr>
 <tr><td><img src="assets/launcher.webp"/></td><td><img src="assets/emoji.webp"/></td></tr>
+<tr><td align="center">Focus timer</td><td align="center">Lock screen</td></tr>
+<tr><td><img src="assets/focus.webp"/></td><td><img src="assets/lock.webp"/></td></tr>
 <tr><td align="center">Power menu</td><td align="center">Notifications</td></tr>
 <tr><td><img src="assets/power.webp"/></td><td><img src="assets/notif.webp"/></td></tr>
 </table></div>
+
+Type `focus 25` in the launcher to start the focus timer. It counts down in the island, and notifications wait until it's over.
 
 Wallpapers can be pictures, GIFs, videos or live ones that are drawn as you watch. Four live ones come with it: aurora, nebula, lava and sunset.
 

@@ -45,19 +45,32 @@ Singleton {
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function mix(a, b, f) { return Qt.rgba(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, 1) }
 
+    property int fade: 500
+    // the theme maker shows its colours here without saving them
+    property bool previewing: false
+    property var last: null          // the one in the file
+    function take(j) {
+        const c = Object.assign({}, j, { accentFg: j.onAccent });
+        for (const k of keys) if (c[k] !== undefined) t[k] = c[k];
+        dark = c.dark ?? true;
+    }
+    function preview(j) { previewing = true; fade = 0; take(j) }
+    function keep() { previewing = false; fade = 500; last = null }
+    function endPreview() { if (!previewing) return; previewing = false; fade = 500; if (last) take(last) }
+
     readonly property var keys: ["bg", "surface", "surface2", "overlay", "text", "subtext", "muted", "accent", "accent2",
         "accentFg", "red", "green", "yellow", "blue", "magenta", "cyan"]
 
-    Behavior on bg { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on surface { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on surface2 { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on overlay { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on text { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on subtext { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on muted { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on accent { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on accent2 { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
-    Behavior on accentFg { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on bg { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on surface { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on surface2 { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on overlay { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on text { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on subtext { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on muted { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on accent { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on accent2 { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
+    Behavior on accentFg { ColorAnimation { duration: t.fade; easing.type: Easing.OutCubic } }
 
     FileView {
         path: Quickshell.env("HOME") + "/.config/lumen/current-theme.json"
@@ -66,11 +79,9 @@ Singleton {
         onLoaded: {
             try {
                 const j = JSON.parse(text());
-                j.accentFg = j.onAccent;
-                for (const k of t.keys)
-                    if (j[k] !== undefined) t[k] = j[k];
+                t.last = j;
                 t.name = j.name ?? t.name;
-                t.dark = j.dark ?? true;
+                if (!t.previewing) t.take(j);
             } catch (e) {
                 console.warn("lumen: bad theme file", e);
             }

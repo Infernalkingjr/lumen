@@ -49,7 +49,9 @@ colour_maker() {
 copy_lumen() {
     mkdir -p "$HOME/.local/bin" "$C"/{hypr,foot,quickshell,lumen/themes} "$HOME/Pictures/Wallpapers"
     # an update: Lumen shows what's new once it's back
-    [ -d "$C/quickshell/lumen" ] && mkdir -p "$HOME/.cache/lumen" && touch "$HOME/.cache/lumen/whats-new"
+    mkdir -p "$HOME/.cache/lumen"
+    # the first time: the tour
+    if [ -d "$C/quickshell/lumen" ]; then touch "$HOME/.cache/lumen/whats-new"; else touch "$HOME/.cache/lumen/welcome"; fi
     install -m 755 "$L"/bin/* "$HOME/.local/bin/" || die "couldn't copy Lumen"
     rm -rf -- "${C:?}/quickshell/lumen"
     cp -r "$L/quickshell/lumen" "$C/quickshell/lumen" && cp "$L"/themes/*.json "$C/lumen/themes/" || die "couldn't copy Lumen"
@@ -80,7 +82,7 @@ update_only() {
     running() { quickshell list -a -j 2>/dev/null | jq -e --arg p "$C/quickshell/lumen/" 'any(.[]; .config_path | startswith($p))' >/dev/null 2>&1; }
     begin() {
         [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || return 0   # not logged in to it now
-        if [ $onto = 1 ]; then "$HOME/.local/bin/lumen-omarchy" start; else (cd "$HOME" && "$HOME/.local/bin/lumen" start); for _ in {1..20}; do running && break; sleep 0.3; done; sleep 2; running; fi
+        if [ $onto = 1 ]; then "$HOME/.local/bin/lumen-omarchy" start; else "$HOME/.local/bin/lumen" lock refresh; (cd "$HOME" && "$HOME/.local/bin/lumen" start); for _ in {1..20}; do running && break; sleep 0.3; done; sleep 2; running; fi
     } >> "$log" 2>&1
     end_lumen() { for _ in 1 2 3; do timeout 30 quickshell kill -c lumen --any-display >> "$log" 2>&1 || break; done; }
     end_lumen

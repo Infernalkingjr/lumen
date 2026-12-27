@@ -2,7 +2,10 @@
   "version": "1.2.0",
   "notes": [
     "A login screen with a big clock, in your wallpaper and colours",
-    "This popup, after every update",
-    "A Login screen row in Settings, under System"
+    "A lock screen to match it",
+    "Make your own theme, and swap themes with friends",
+    "A focus timer in the island: type \"focus 25\" in the launcher",
+    "Light and dark by time of day, in Settings",
+    "A tour, in Settings under System"
   ]
 }

@@ -6,11 +6,12 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import "Remind.js" as Remind
 import "LauncherRules.js" as Rules
+import "FocusRules.js" as FocusRules
 
 // App launcher inside the island.
 //   type to search apps, open windows, Relay's workflows and project folders · "=2*21" calculator · "/" lists commands · Enter launches
 //   ";" what you copied (Shift+Delete forgets one) · ":" emoji
-// Lumen.openMenu shows a short list instead: capture, record, share, reminder, task or project.
+// Lumen.openMenu shows a short list instead: capture, record, share, reminder, task, project or focus.
 Item {
     id: root
     implicitWidth: 560
@@ -57,6 +58,7 @@ Item {
     readonly property var menuLooks: ({ capture: ["screenshot_region", "Capture"], record: ["screen_record", "Record"], share: ["ios_share", "Share"],
                                        reminder: ["alarm", "15 tea   1h30 call   18:30 dinner"],
                                        task: ["add_task", "Add a task, like: math homework friday 5pm"],
+                                       focus: ["timer", "How many minutes?"],
                                        project: ["folder_code", "Which project?   Shift+Enter opens the folder"] })
     // what Pigeon makes of the words, while they're typed
     property var read: null
@@ -83,8 +85,21 @@ Item {
         command: [Lumen.home + "/.local/bin/lumen-do", "reminders"]
         stdout: StdioCollector { onStreamFinished: { try { root.reminders = JSON.parse(text).reminders || [] } catch (e) {} } }
     }
+    function focusRow(min) {
+        const at = new Date(Date.now() + min * 60000);
+        return { kind: "cmd", data: { name: "Focus for " + min + (min === 1 ? " minute" : " minutes"), comment: "Until " + Theme.time(at) + ". Notifications wait", icon: "timer", run: () => { Focus.start(min); Lumen.close() } } };
+    }
     readonly property var menuResults: {
         const q = query.trim().toLowerCase();
+        if (menu === "focus") {
+            const min = FocusRules.minutes(q);
+            if (q) return min ? [focusRow(min)] : [];
+            if (!Focus.on) return [25, 50, 15, 5].map(focusRow);
+            return [Focus.paused ? { name: "Go on", comment: "", icon: "play_arrow", run: () => { Focus.resume(); Lumen.close() } }
+                                 : { name: "Pause", comment: "Notifications come through again", icon: "pause", run: () => { Focus.pause(); Lumen.close() } },
+                    { name: "5 more minutes", comment: "", icon: "more_time", run: () => { Focus.add(5); Lumen.close() } },
+                    { name: "Stop", comment: "", icon: "stop_circle", run: () => { Focus.stop(); Lumen.close() } }].map(x => ({ kind: "cmd", data: x }));
+        }
         if (menu === "task") return q ? [{ kind: "cmd", data: { name: (readOf === query.trim() && read?.text) || query.trim(), comment: taskNote(), icon: "add_task", run: () => { Todo.add(query); Lumen.close() } } }] : [];
         if (menu === "project") return Projects.rows(q, Infinity).map(x => ({ kind: "project", data: x }));
         if (menu !== "reminder") return (menus[menu] ?? []).filter(x => q.split(/\s+/).every(w => x.name.toLowerCase().includes(w))).map(x => ({ kind: "cmd", data: x }));
@@ -112,6 +127,7 @@ Item {
         { name: "Capture", comment: "Screenshots, recording, text, QR codes, colours", icon: "screenshot_region", run: () => Lumen.openMenu("capture") },
         { name: "Add a task", comment: "To your to-do list", icon: "add_task", run: () => Lumen.openMenu("task") },
         { name: "Reminders", comment: "Set one or see them", icon: "alarm", run: () => Lumen.openMenu("reminder") },
+        { name: "Focus timer", comment: "Counts down in the island, notifications wait", icon: "timer", run: () => Lumen.openMenu("focus") },
         { name: "Widgets", comment: "On the wallpaper", icon: "widgets", run: () => Lumen.openStudio("widgets") },
         { name: "Projects", comment: "Open one in a terminal", icon: "folder_code", run: () => Lumen.openMenu("project") },
         { name: "Game mode", comment: "No blur, animations or widgets", icon: "sports_esports", run: () => { Lumen.close(); Game.toggle() } },
@@ -187,7 +203,8 @@ Item {
         const cmds = q === "" ? [] : commands.filter(x => x.name.toLowerCase().includes(q)).map(x => ({ kind: "cmd", data: x }));
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
         const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));
-        return [...out.slice(0, 50).map(app), ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
+        const focus = FocusRules.typed(q);   // "focus 40"
+        return [...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
     }
 
     function launch(r, other) {   // other: Shift is down
@@ -269,7 +286,7 @@ Item {
         Label {
             id: hint
             visible: root.calc || (list.count === 0 && (root.clip || root.emoji || root.menu !== ""))
-            text: root.menu === "task" ? "A day, a time or \"every week\" at the end is understood" : root.menu === "reminder" ? (root.query.trim() ? "Start with minutes or a time" : "How long, then what for") : root.menu ? "No match" : root.clip ? (Clips.items.length ? "No match" : "Nothing copied yet") : root.emoji ? "No match" : root.calcResult !== "" ? "Enter copies the answer" : "Type a sum, like =12*4.5"
+            text: root.menu === "task" ? "A day, a time or \"every week\" at the end is understood" : root.menu === "reminder" ? (root.query.trim() ? "Start with minutes or a time" : "How long, then what for") : root.menu === "focus" ? "A number of minutes, up to 240" : root.menu ? "No match" : root.clip ? (Clips.items.length ? "No match" : "Nothing copied yet") : root.emoji ? "No match" : root.calcResult !== "" ? "Enter copies the answer" : "Type a sum, like =12*4.5"
             color: Theme.muted; font.pixelSize: Theme.px(12)
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredHeight: 32
