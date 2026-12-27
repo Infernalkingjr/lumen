@@ -57,7 +57,7 @@ bash install-lumen.sh
 
 ---
 
-Open **Studio → Settings → System** and press **Update**. Lumen looks for a new version once a day and installs nothing until you do.
+Open **Studio → Settings → System** and press **Update**. Lumen looks for a new version once a day and installs nothing until you do. After an update it shows what's new.
 
 If your version has no Update button yet:
 
@@ -80,15 +80,17 @@ A login screen for SDDM that uses your Lumen wallpaper and colours. The look com
 
 <div align="center"><table><tr><td><img src="assets/login-clock.webp" alt="The clock"/></td><td><img src="assets/login-card.webp" alt="The password card"/></td></tr></table></div>
 
+Press **Install** in the What's new popup, or in **Studio → Settings → System**. Or from a terminal:
+
 ```shell
 curl -fLO https://github.com/Infernalkingjr/lumen/releases/download/login/install-login.sh
 bash install-login.sh
 ```
 
-It asks for a picture of you, or takes one with `--picture FILE`. Run it again after changing your wallpaper or theme, because a login screen can't look into your home folder.
+It asks for a picture of you, or takes one with `--picture FILE`. Run it again (**Match my wallpaper** in Settings) after changing your wallpaper or theme, because a login screen can't look into your home folder.
 
 > [!CAUTION]
-> If the login screen ever stays black, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F3</kbd>, log in there, and run `bash install-login.sh --undo`. The one from before comes back.
+> If the login screen ever stays black, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F3</kbd>, log in there, and run `bash ~/.config/lumen/install-login.sh --undo`. The one from before comes back.
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 

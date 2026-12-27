@@ -44,6 +44,7 @@ magick "$wall" -auto-orient -resize '3024x1964^>' -strip -quality 92 "$T/backgro
 magick "$T/background.jpg" -resize '960x' -blur 0x14 -resize '1920x' -blur 0x4 -strip -quality 92 "$T/blurred.jpg" || die "couldn't read your wallpaper"
 
 half=$([ "$(jq -r '.clock12 // false' "$L/settings.json" 2>/dev/null)" = true ] && echo true || echo false)
+echo "@SUM@" > "$T/version"   # so Lumen can tell when there is a newer one
 jq -er --arg h "$half" '
     def c(k): .[k] | if type == "string" and test("^#[0-9a-fA-F]{6}$") then . else error("bad colour " + k) end;
     "[General]", (["bg", "surface", "text", "subtext", "accent", "red", "yellow"][] as $k | "\($k)=\"\(c($k))\""),
@@ -53,8 +54,12 @@ jq -er --arg h "$half" '
 face=$L/login-picture.png
 if [ -z "$picture" ] && [ ! -f "$face" ] && [ $yes = 0 ] && [ -t 0 ]; then
     for f in "$HOME/.face" "$HOME/.face.icon"; do [ -f "$f" ] && picture=$f; done
-    [ -n "$picture" ] || read -rp "A picture of you? Drag one in here, or press Enter for just your first letter: " picture
-    picture=${picture%"${picture##*[! ]}"}; picture=${picture#[\'\"]}; picture=${picture%[\'\"]}; picture=${picture/#\~/$HOME}
+    while [ -z "$picture" ]; do
+        read -rp "A picture of you? Drag one in here, or press Enter for just your first letter: " picture || break
+        picture=${picture%"${picture##*[! ]}"}; picture=${picture#[\'\"]}; picture=${picture%[\'\"]}; picture=${picture/#\~/$HOME}
+        [ -n "$picture" ] || break
+        magick identify "$picture[0]" >/dev/null 2>&1 || { echo "That isn't a picture I can open."; picture=; }
+    done
 fi
 if [ -n "$picture" ]; then
     [ -f "$picture" ] || die "there's no picture at $picture"
@@ -80,7 +85,8 @@ as_root install -m 644 "$work/conf" "$conf" || die "couldn't write $conf"
 
 echo; echo "Done. You'll see it the next time you log out or restart."
 grep -qsE '^[[:space:]]*User[[:space:]]*=[[:space:]]*[^[:space:]]' "$root/etc/sddm.conf" $(ls "$confd"/*.conf | xargs -r grep -l '^\[Autologin\]' 2>/dev/null) && echo "This computer logs you in by itself when it starts, so there you'll only see it after logging out."
-echo "If it ever stays black: Ctrl+Alt+F3, log in there, and run: bash $(basename "$self") --undo"
+[ "$self" -ef "$L/install-login.sh" ] || cp -- "$self" "$L/install-login.sh"   # always in the same place, for --undo
+echo "If it ever stays black: Ctrl+Alt+F3, log in there, and run: bash ~/.config/lumen/install-login.sh --undo"
 exit 0
 }
 main "$@"; exit
