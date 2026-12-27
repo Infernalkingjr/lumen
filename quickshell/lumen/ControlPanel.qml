@@ -1,0 +1,231 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
+import Quickshell.Services.Mpris
+import Quickshell.Services.SystemTray
+
+// Quick settings, music and notifications. Lives inside the island.
+Item {
+        id: ov
+        implicitWidth: Math.round(360 * Math.max(1, Prefs.textSize))
+        implicitHeight: col.implicitHeight + 32
+        Component.onCompleted: { Sys.readBrightness(); Sys.readNet() }
+
+        readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+
+        ColumnLayout {
+            id: col
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                ColumnLayout {
+                    spacing: 0; Layout.fillWidth: true
+                    Label { Layout.fillWidth: true; text: Qt.formatDateTime(new Date(), "dddd"); font.pixelSize: Theme.px(16); font.weight: Font.Bold }
+                    Label { Layout.fillWidth: true; text: Qt.formatDateTime(new Date(), "d MMMM yyyy") + "  ·  " + Theme.name; color: Theme.subtext; font.pixelSize: Theme.px(11) }
+                }
+                IconButton { icon: "settings"; onClicked: Lumen.openStudio("settings") }
+                IconButton { icon: "palette"; onClicked: Lumen.openStudio("themes") }
+                IconButton { icon: "lock"; onClicked: { Lumen.close(); Lumen.exec("hyprlock") } }
+                IconButton { icon: "power_settings_new"; iconColor: Theme.red; onClicked: Lumen.toggle("power") }
+            }
+
+            RowLayout {
+                visible: Updates.available
+                Layout.fillWidth: true; Layout.leftMargin: 6
+                spacing: 8
+                Icon { name: "download"; size: 17; color: Theme.accent }
+                Label { text: Updates.local ? "Lumen has changes" : "Lumen " + Updates.latest + " is out"; Layout.fillWidth: true }
+                PillButton { text: "See what's new"; onClicked: { Lumen.settingsGroup = "system"; Lumen.studioTab = "settings"; Lumen.panel = "studio" } }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                visible: SystemTray.items.values.length > 0
+                spacing: 2
+                Repeater {
+                    model: SystemTray.items
+                    TrayItem { required property var modelData; item: modelData }
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2; columnSpacing: 8; rowSpacing: 8
+                Tile {
+                    Layout.fillWidth: true; Layout.preferredWidth: 1
+                    icon: Sys.netIcon; title: "Wi-Fi"; on: Sys.wifiOn
+                    subtitle: !Sys.wifiOn ? "Off" : Sys.ssid || "Not connected"
+                    onClicked: Sys.setWifi(!Sys.wifiOn)
+                }
+                Tile {
+                    Layout.fillWidth: true; Layout.preferredWidth: 1
+                    icon: "bluetooth"; title: "Bluetooth"; on: Sys.btOn
+                    subtitle: Sys.btOn ? "On" : "Off"
+                    onClicked: Sys.setBt(!Sys.btOn)
+                }
+                Tile {
+                    Layout.fillWidth: true; Layout.columnSpan: 2
+                    icon: "sports_esports"; title: "Game mode"; on: Game.on
+                    subtitle: !Game.on ? "Off" : Notifs.held.length ? Notifs.held.length + (Notifs.held.length > 1 ? " notifications" : " notification") + " waiting" : "Blur, animations and widgets are off"
+                    onClicked: Game.toggle()
+                }
+            }
+
+            // the smaller toggles: one row of round buttons with a caption
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Repeater {
+                    model: [
+                        { icon: Lumen.dnd ? "notifications_off" : "notifications", label: "Silence", on: Lumen.dnd, act: () => Lumen.dnd = !Lumen.dnd },
+                        { icon: "nightlight", label: "Night", on: Sys.nightLight, act: () => Sys.setNightLight(!Sys.nightLight) },
+                        { icon: "coffee", label: "Awake", on: Sys.caffeine, act: () => Sys.setCaffeine(!Sys.caffeine) },
+                        { icon: Sys.recording ? "stop_circle" : "screen_record", label: Sys.recording ? Sys.recTime : "Record", on: Sys.recording,
+                          act: () => { if (!Sys.recording) Lumen.close(); Sys.toggleRecording() } },
+                        { icon: "screenshot_region", label: "Capture", on: false,
+                          act: () => { Lumen.close(); Quickshell.execDetached(["sh", "-c", "sleep 0.4; " + Lumen.home + "/.local/bin/lumen-do screenshot area"]) } },
+                        { icon: "shuffle", label: "Shuffle", on: false, act: () => Lumen.lumen(["wall", "random"]) }
+                    ]
+                    delegate: Item {
+                        id: tog
+                        required property var modelData
+                        Layout.fillWidth: true; Layout.preferredWidth: 1
+                        implicitHeight: togCol.implicitHeight
+                      ColumnLayout {
+                        id: togCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 4
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 42; implicitHeight: 42; radius: 21
+                            color: modelData.on ? Theme.accent : rb.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.08)
+                            Behavior on color { ColorAnimation { duration: Theme.anim } }
+                            scale: rb.pressed ? 0.92 : 1
+                            Behavior on scale { NumberAnimation { duration: Theme.ms(120) } }
+                            Icon { anchors.centerIn: parent; name: modelData.icon; size: 20; filled: modelData.on; color: modelData.on ? Theme.accentFg : Theme.text }
+                            MouseArea { id: rb; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: modelData.act() }
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: modelData.label; font.pixelSize: Theme.px(10); color: Theme.subtext
+                            font.features: { "tnum": 1 }
+                        }
+                      }
+                    }
+                }
+            }
+
+            Slider {
+                Layout.fillWidth: true
+                value: Sys.volume; icon: Sys.volumeIcon
+                onMoved: v => Sys.setVolume(v)
+                onIconClicked: Sys.toggleMute()
+            }
+            Slider {
+                Layout.fillWidth: true
+                visible: Sys.hasMic
+                value: Sys.micMuted ? 0 : Sys.micVolume; icon: Sys.micIcon
+                onMoved: v => Sys.setMicVolume(v)
+                onIconClicked: Sys.toggleMicMute()
+            }
+            RowLayout {
+                visible: Sys.hasMic && Sys.micApps !== ""
+                Layout.leftMargin: 6; spacing: 6
+                Icon { name: "mic"; size: 14; filled: true; color: Theme.yellow }
+                Label {
+                    Layout.fillWidth: true; elide: Text.ElideRight
+                    text: (Sys.micMuted ? "Muted, but " : "") + Sys.micApps + (Sys.micApps.includes(",") ? " are" : " is") + " using the microphone"
+                    font.pixelSize: Theme.px(11); color: Theme.subtext
+                }
+            }
+            Slider {
+                Layout.fillWidth: true
+                visible: Sys.hasBrightness
+                value: Sys.brightness; icon: "light_mode"
+                onMoved: v => Sys.setBrightness(v)
+            }
+
+            // music
+            Rectangle {
+                Layout.fillWidth: true
+                visible: ov.player !== null && (ov.player.trackTitle ?? "") !== ""
+                implicitHeight: 62
+                radius: Theme.radiusSmall + 4
+                color: Theme.alpha(Theme.text, 0.06)
+                clip: true
+                Image {
+                    anchors.fill: parent
+                    source: ov.player?.trackArtUrl ?? ""
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize.width: 720
+                    opacity: 0.18
+                }
+                RowLayout {
+                    anchors { fill: parent; margins: 10 }
+                    spacing: 12
+                    ClippingRectangle {
+                        implicitWidth: 44; implicitHeight: 44; radius: 9; color: Theme.alpha(Theme.accent, 0.2)
+                        Image { anchors.fill: parent; source: ov.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 176 }
+                        Icon { anchors.centerIn: parent; name: "music_note"; visible: !(ov.player?.trackArtUrl); color: Theme.accent }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 2
+                        Label { text: ov.player?.trackTitle || "Nothing playing"; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                        Label { text: ov.player?.trackArtist ?? ""; color: Theme.subtext; font.pixelSize: Theme.px(12); Layout.fillWidth: true }
+                    }
+                    IconButton { icon: "skip_previous"; onClicked: ov.player.previous() }
+                    IconButton { icon: ov.player?.isPlaying ? "pause" : "play_arrow"; active: true; onClicked: ov.player.togglePlaying() }
+                    IconButton { icon: "skip_next"; onClicked: ov.player.next() }
+                }
+            }
+
+            // notifications
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: "Notifications"; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                Label {
+                    text: "Clear all"; color: Theme.accent; font.pixelSize: Theme.px(12)
+                    visible: Notifs.history.length > 0
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clearAll() }
+                }
+            }
+            Label {
+                visible: Notifs.history.length === 0
+                text: "You're all caught up"; color: Theme.muted; font.pixelSize: Theme.px(12)
+                Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6
+            }
+            // grouped by app, newest app first; each group is a stack
+            ListView {
+                id: notifList
+                Layout.fillWidth: true
+                visible: Notifs.history.length > 0
+                implicitHeight: Math.min(contentHeight, 260)
+                clip: true; spacing: 10
+                property var open: ({})
+                model: {
+                    const groups = [], byApp = {};
+                    for (const n of Notifs.history.slice().reverse()) {
+                        const app = n.appName || "Other";
+                        if (!(app in byApp)) { byApp[app] = { app: app, items: [] }; groups.push(byApp[app]) }
+                        byApp[app].items.push(n);
+                    }
+                    return groups;
+                }
+                delegate: NotifGroup {
+                    required property var modelData
+                    width: ListView.view.width
+                    app: modelData.app
+                    items: modelData.items
+                    expanded: notifList.open[modelData.app] === true
+                    onToggled: {
+                        const o = Object.assign({}, notifList.open);
+                        o[modelData.app] = !o[modelData.app];
+                        notifList.open = o;
+                    }
+                }
+            }
+        }
+    }

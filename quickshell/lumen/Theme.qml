@@ -1,0 +1,79 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Colours come from ~/.config/lumen/current-theme.json, written by `lumen theme set`.
+// Every colour animates, so switching themes fades instead of snapping.
+Singleton {
+    id: t
+
+    property string name: "Tokyo Night"
+    property bool dark: true
+    property color bg: "#1a1b26"
+    property color surface: "#24283b"
+    property color surface2: "#2f3549"
+    property color overlay: "#414868"
+    property color text: "#c0caf5"
+    property color subtext: "#a9b1d6"
+    property color muted: "#565f89"
+    property color accent: "#7aa2f7"
+    property color accent2: "#bb9af7"
+    property color accentFg: "#111111"
+    property color red: "#f7768e"
+    property color green: "#9ece6a"
+    property color yellow: "#e0af68"
+    property color blue: "#7aa2f7"
+    property color magenta: "#bb9af7"
+    property color cyan: "#7dcfff"
+
+    readonly property string font: "Inter"
+    readonly property string mono: "JetBrainsMono Nerd Font"
+    readonly property string icons: "Material Symbols Rounded"
+    readonly property int radius: 18
+    readonly property int radiusSmall: 12
+    readonly property int anim: ms(220)
+    function ms(n) { return Prefs.animations ? n : 0 }                    // how long an animation takes
+    function px(n) { return Math.round(n * Prefs.textSize) }              // text in the island
+    // the time, in the chosen way. bare: without AM or PM, for the big clocks
+    function time(date, bare) {
+        if (!Prefs.clock12) return Qt.formatDateTime(date, "HH:mm");
+        const s = Qt.formatDateTime(date, "h:mm AP");
+        return bare ? s.split(" ")[0] : s;
+    }
+
+    function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
+    function mix(a, b, f) { return Qt.rgba(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, 1) }
+
+    readonly property var keys: ["bg", "surface", "surface2", "overlay", "text", "subtext", "muted", "accent", "accent2",
+        "accentFg", "red", "green", "yellow", "blue", "magenta", "cyan"]
+
+    Behavior on bg { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on surface { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on surface2 { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on overlay { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on text { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on subtext { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on muted { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on accent { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on accent2 { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+    Behavior on accentFg { ColorAnimation { duration: 500; easing.type: Easing.OutCubic } }
+
+    FileView {
+        path: Quickshell.env("HOME") + "/.config/lumen/current-theme.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const j = JSON.parse(text());
+                j.accentFg = j.onAccent;
+                for (const k of t.keys)
+                    if (j[k] !== undefined) t[k] = j[k];
+                t.name = j.name ?? t.name;
+                t.dark = j.dark ?? true;
+            } catch (e) {
+                console.warn("lumen: bad theme file", e);
+            }
+        }
+    }
+}

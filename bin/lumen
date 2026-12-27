@@ -1,0 +1,882 @@
+#!/usr/bin/env python3
+"""lumen: the helper behind the Lumen shell.
+
+  lumen init                 apply the saved theme + wallpaper (run at login)
+  lumen theme list           themes as JSON (for the shell's picker)
+  lumen theme set <id>       switch theme ("dynamic" / "dynamic-light" = from wallpaper)
+  lumen cursor list          cursor styles + previews as JSON
+  lumen cursor set <style>   lumen, hollow, classic, pixel, dot, or system (the normal one)
+  lumen wall set <file>      set wallpaper
+  lumen wall random          random wallpaper from ~/Pictures/Wallpapers
+  lumen wall get <url>       download a wallpaper into ~/Pictures/Wallpapers, print its path
+  lumen theme get            the current theme's colours as JSON
+  lumen theme watch          one line of JSON now and every time the theme changes
+  lumen todo                 the to-do list on the desktop (add TEXT | done N | rm N | list [--json])
+  lumen game on|off|status   game mode: no blur, animations or widgets, notifications wait
+  lumen get [SETTING]        dnd, island, awake, game, widgets and apps as JSON
+  lumen set SETTING on|off|toggle   (also: widget ID, app ID, places reset, look ID|all LOOK)
+  lumen layout               how the widgets sit and look (save|use|delete NAME | rename OLD NEW | undo | list [--json])
+  lumen start                start the shell (what login uses)
+  lumen reset                give the cursor and browser colour back (when leaving Lumen)
+
+For apps (docs/API.md); JSON can also come from stdin with "-":
+  lumen app add <file.json>  connect an app, using its manifest
+  lumen app rm <id>          disconnect it
+  lumen app list             connected apps as JSON
+  lumen app listen <id>      one line of JSON for each button the user presses
+  lumen activity <id> <json> show what the app is doing in the island (or: clear)
+  lumen widget <id> <json>   fill in the app's widget on the desktop (or: clear)
+  lumen notify <id> <json>   a notification with buttons (or: clear [key])
+
+A theme is applied to: the shell (current-theme.json, which it watches),
+Hyprland borders (live), foot (open terminals too), hyprlock, GTK 3/4 apps,
+the mouse cursor, and Chromium / Brave.
+"""
+import contextlib
+import fcntl
+import glob
+import io
+import json
+import os
+import re
+import shutil
+import random
+import subprocess
+import sys
+import time
+import urllib.request
+
+HOME = os.path.expanduser("~")
+CFG = os.environ.get("XDG_CONFIG_HOME", HOME + "/.config")
+LUMEN = CFG + "/lumen"
+STATE = LUMEN + "/state.json"
+CURRENT = LUMEN + "/current-theme.json"
+THEME_DIRS = [LUMEN + "/themes", "/usr/share/lumen/themes"]
+WALLS = HOME + "/Pictures/Wallpapers"
+VIDEO_EXT = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
+IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif") + VIDEO_EXT
+DEFAULT_STATE = {"theme": "tokyo-night", "wallpaper": "", "cursor": "lumen"}
+DYNAMIC = {"dynamic": ("Material You", True), "dynamic-light": ("Material You Light", False)}
+
+
+# ---------- small helpers ----------
+def still(path):
+    """A picture for things that can't play an animated wall (colours, lock screen)."""
+    if not path or not path.lower().endswith(VIDEO_EXT + (".gif",)):
+        return path
+    out = os.path.join(HOME, ".cache/lumen/frames", os.path.basename(path) + ".jpg")
+    if not os.path.isfile(out) or os.path.getmtime(out) < os.path.getmtime(path):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        if path.lower().endswith(".gif"):
+            run(["magick", path + "[0]", out])
+        else:
+            run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "1", "-i", path, "-frames:v", "1", "-q:v", "2", out],
+                stdin=subprocess.DEVNULL)
+    return out if os.path.isfile(out) else ""
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)  # atomic: watchers never see half a file
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            return {**DEFAULT_STATE, **json.load(f)}
+    except (OSError, ValueError):
+        return dict(DEFAULT_STATE)
+
+
+def save_state(s):
+    write(STATE, json.dumps(s, indent=2) + "\n")
+
+
+def rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def lum(h):
+    def ch(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(c) for c in rgb(h))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def on_color(h):
+    return "#111111" if lum(h) > 0.4 else "#ffffff"
+
+
+def run(cmd, **kw):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10, **kw)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+# ---------- themes ----------
+def theme_files():
+    found = {}
+    for d in reversed(THEME_DIRS):  # user dir wins
+        for p in glob.glob(d + "/*.json"):
+            found[os.path.basename(p)[:-5]] = p
+    return found
+
+
+def dynamic_theme(dark, wallpaper):
+    wallpaper = still(wallpaper)
+    from materialyoucolor.hct import Hct
+    from materialyoucolor.quantize import ImageQuantizeCelebi
+    from materialyoucolor.score.score import Score
+    from materialyoucolor.dynamiccolor.material_dynamic_colors import MaterialDynamicColors
+    from materialyoucolor.scheme.scheme_tonal_spot import SchemeTonalSpot
+
+    seed = 0xFF6750A4
+    if wallpaper and os.path.isfile(wallpaper):
+        small = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "lumen-seed.png")
+        r = run(["magick", wallpaper + "[0]", "-resize", "256x256>", small])
+        try:
+            ranked = Score.score(ImageQuantizeCelebi(small if r and r.returncode == 0 else wallpaper, 1, 128))
+            if ranked:
+                seed = ranked[0]
+        except Exception as e:
+            print(f"lumen: couldn't read colours from {wallpaper}: {e}", file=sys.stderr)
+    s = SchemeTonalSpot(Hct.from_int(seed), dark, 0.0)
+    c = MaterialDynamicColors()
+    role = lambda n: getattr(c, n).get_hex(s)[:7]
+    tone = 72 if dark else 42
+    hue = lambda h: "#%06x" % (Hct.from_hct(h, 52, tone).to_int() & 0xFFFFFF)
+    return {
+        "name": DYNAMIC["dynamic" if dark else "dynamic-light"][0], "dark": dark,
+        "bg": role("surface"), "surface": role("surfaceContainer"),
+        "surface2": role("surfaceContainerHighest"), "overlay": role("outlineVariant"),
+        "text": role("onSurface"), "subtext": role("onSurfaceVariant"), "muted": role("outline"),
+        "accent": role("primary"), "accent2": role("tertiary"), "onAccent": role("onPrimary"),
+        "red": role("error"), "green": hue(145), "yellow": hue(85), "blue": hue(255),
+        "magenta": hue(320), "cyan": hue(195),
+    }
+
+
+def load_theme(tid, wallpaper):
+    t = None
+    if tid in DYNAMIC:
+        try:
+            t = dynamic_theme(DYNAMIC[tid][1], wallpaper)
+        except ImportError as e:
+            print(f"lumen: no Material You colours: {e}", file=sys.stderr)
+    if t is None:
+        path = CURRENT if tid in DYNAMIC and os.path.isfile(CURRENT) else theme_files().get(tid) or theme_files().get(DEFAULT_STATE["theme"])
+        with open(path) as f:
+            t = json.load(f)
+    t["id"] = tid
+    t.setdefault("onAccent", on_color(t["accent"]))
+    if "term" not in t:
+        p = [t[k] for k in ("red", "green", "yellow", "blue", "magenta", "cyan")]
+        if t["dark"]:
+            t["term"] = [t["surface2"], *p, t["subtext"], t["muted"], *p, t["text"]]
+        else:
+            t["term"] = [t["subtext"], *p, t["surface2"], t["muted"], *p, t["overlay"]]
+    return t
+
+
+def theme_list():
+    out = []
+    for tid, path in sorted(theme_files().items()):
+        try:
+            with open(path) as f:
+                t = json.load(f)
+            out.append({"id": tid, "name": t.get("name", tid), "dark": t.get("dark", True),
+                        **{k: t[k] for k in ("bg", "surface", "text", "accent", "accent2", "red", "green", "blue")}})
+        except (OSError, ValueError, KeyError):
+            pass
+    out.sort(key=lambda t: (not t["dark"], t["name"]))
+    try:  # preview the wallpaper palette if we have one cached
+        with open(LUMEN + "/dynamic-preview.json") as f:
+            dyn = json.load(f)
+    except (OSError, ValueError):
+        dyn = None
+    for tid, (name, dark) in reversed(list(DYNAMIC.items())):
+        d = dyn.get(tid) if dyn else None
+        out.insert(0, {"id": tid, "name": name, "dark": dark, "dynamic": True,
+                    **({k: d[k] for k in ("bg", "surface", "text", "accent", "accent2", "red", "green", "blue")} if d else {})})
+    return out
+
+
+# ---------- applying a theme everywhere ----------
+def hex8(h, a="ff"):
+    return h.lstrip("#") + a
+
+
+def apply_hyprland(t):
+    lua = ('hl.config({ general = { col = { active_border = { colors = {"rgba(%s)", "rgba(%s)"}, angle = 45 }, '
+           'inactive_border = "rgba(%s)" } } })' % (hex8(t["accent"]), hex8(t["accent2"]), hex8(t["overlay"], "aa")))
+    write(CFG + "/hypr/lumen.lua", "-- written by `lumen theme set`, don't edit\n" + lua + "\n")
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        run(["hyprctl", "eval", lua])
+
+
+def apply_foot(t):
+    lines = ["# written by `lumen theme set`, don't edit", "[colors-dark]",
+             f"background={t['bg'][1:]}", f"foreground={t['text'][1:]}",
+             f"selection-background={t['overlay'][1:]}", f"selection-foreground={t['text'][1:]}",
+             f"cursor={t['bg'][1:]} {t['accent'][1:]}", "alpha=0.92"]
+    names = ["regular", "bright"]
+    for i, c in enumerate(t["term"]):
+        lines.append(f"{names[i // 8]}{i % 8}={c[1:]}")
+    write(CFG + "/foot/lumen-colors.ini", "\n".join(lines) + "\n")
+    # recolour terminals that are already open (OSC 4/10/11/12)
+    seq = "".join(f"\033]4;{i};{c}\033\\" for i, c in enumerate(t["term"]))
+    seq += f"\033]10;{t['text']}\033\\\033]11;{t['bg']}\033\\\033]12;{t['accent']}\033\\"
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or os.environ.get("LUMEN_SANDBOX"):
+        return  # only recolour live terminals inside a real session
+    me = os.getuid()
+    for pts in glob.glob("/dev/pts/[0-9]*"):
+        try:
+            if os.stat(pts).st_uid == me:
+                with open(pts, "w") as f:
+                    f.write(seq)
+        except OSError:
+            pass
+
+
+def apply_hyprlock(t, wallpaper):
+    wallpaper = still(wallpaper)
+    r, g, b = rgb(t["bg"])
+    conf = f"""# written by `lumen theme set`, don't edit
+general {{
+    hide_cursor = true
+    ignore_empty_input = true
+}}
+background {{
+    monitor =
+    path = {wallpaper or 'screenshot'}
+    blur_passes = 3
+    blur_size = 8
+    brightness = 0.7
+}}
+label {{
+    monitor =
+    text = cmd[update:1000] date +"%H:%M"
+    color = rgba({hex8(t['text'])})
+    font_size = 110
+    font_family = Inter Display Bold
+    position = 0, 200
+    halign = center
+    valign = center
+}}
+label {{
+    monitor =
+    text = cmd[update:60000] date +"%A, %B %-d"
+    color = rgba({hex8(t['subtext'])})
+    font_size = 20
+    font_family = Inter Display
+    position = 0, 90
+    halign = center
+    valign = center
+}}
+input-field {{
+    monitor =
+    size = 320, 56
+    outline_thickness = 2
+    rounding = 28
+    outer_color = rgba({hex8(t['accent'])})
+    inner_color = rgba({r}, {g}, {b}, 0.75)
+    font_color = rgba({hex8(t['text'])})
+    check_color = rgba({hex8(t['accent2'])})
+    fail_color = rgba({hex8(t['red'])})
+    placeholder_text = <i>Password…</i>
+    fail_text = <i>Try again</i>
+    dots_center = true
+    fade_on_empty = false
+    font_family = Inter Display
+    position = 0, -60
+    halign = center
+    valign = center
+}}
+"""
+    write(CFG + "/hypr/hyprlock.conf", conf)
+
+
+def apply_gtk(t):
+    css = f"""/* written by `lumen theme set`, don't edit */
+@define-color accent_color {t['accent']};
+@define-color accent_bg_color {t['accent']};
+@define-color accent_fg_color {t['onAccent']};
+@define-color window_bg_color {t['bg']};
+@define-color window_fg_color {t['text']};
+@define-color view_bg_color {t['bg']};
+@define-color view_fg_color {t['text']};
+@define-color headerbar_bg_color {t['surface']};
+@define-color headerbar_fg_color {t['text']};
+@define-color headerbar_backdrop_color {t['bg']};
+@define-color sidebar_bg_color {t['surface']};
+@define-color sidebar_fg_color {t['text']};
+@define-color secondary_sidebar_bg_color {t['surface']};
+@define-color card_bg_color {t['surface']};
+@define-color card_fg_color {t['text']};
+@define-color dialog_bg_color {t['surface']};
+@define-color dialog_fg_color {t['text']};
+@define-color popover_bg_color {t['surface']};
+@define-color popover_fg_color {t['text']};
+@define-color destructive_color {t['red']};
+@define-color success_color {t['green']};
+@define-color warning_color {t['yellow']};
+@define-color error_color {t['red']};
+"""
+    for d in ("gtk-3.0", "gtk-4.0"):
+        write(f"{CFG}/{d}/gtk.css", css)
+    scheme = "prefer-dark" if t["dark"] else "prefer-light"
+    gtk3 = "adw-gtk3-dark" if t["dark"] else "adw-gtk3"
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and not os.environ.get("LUMEN_SANDBOX"):
+        run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", scheme])
+        run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", gtk3])
+    write(f"{CFG}/gtk-3.0/settings.ini",
+          f"[Settings]\ngtk-theme-name={gtk3}\ngtk-application-prefer-dark-theme={1 if t['dark'] else 0}\n"
+          "gtk-font-name=Inter 11\n")
+
+
+# ---------- mouse cursor ----------
+ICONS = os.environ.get("XDG_DATA_HOME", HOME + "/.local/share") + "/icons"
+CURSOR_ALIAS = ICONS + "/default/index.theme"  # what apps load when they ask for "default"
+MARK = "# written by `lumen theme set`"
+
+
+def live_session():
+    return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and not os.environ.get("LUMEN_SANDBOX")
+
+
+def cursor_size():
+    try:
+        return max(1, int(os.environ.get("XCURSOR_SIZE", "24")))
+    except ValueError:
+        return 24
+
+
+def alias_is_ours():
+    try:
+        with open(CURSOR_ALIAS) as f:
+            return f.read().startswith(MARK)
+    except OSError:
+        return False
+
+
+def show_cursor(name):
+    if live_session():
+        run(["hyprctl", "setcursor", name, str(cursor_size())])
+        run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", name])
+
+
+CURSORS = {"lumen": "Lumen", "hollow": "Hollow", "classic": "Classic", "pixel": "Pixel", "dot": "Dot", "system": "System"}
+
+
+def cursor_tool(*args):
+    return run([os.path.join(os.path.dirname(os.path.realpath(__file__)), "lumen-cursor"), *args])
+
+
+def cursor_colors(t):
+    """Same two colours as the window borders. A theme can override them with
+    "cursor": {"fill": "#...", "fill2": "#...", "line": "#..."}."""
+    c = t.get("cursor", {})
+    return [c.get("fill", t["accent"]), c.get("fill2", t["accent2"]), c.get("line", t["bg"])]
+
+
+def cursor_list():
+    """Every style with a little picture of it in the current theme's colours."""
+    with open(CURRENT) as f:
+        colors = cursor_colors(json.load(f))
+    d = HOME + "/.cache/lumen/cursors"
+    os.makedirs(d, exist_ok=True)
+    out, keep = [], set()
+    for style, name in CURSORS.items():
+        img = ""
+        if style != "system":
+            img = f"{d}/{style}-{'-'.join(c.lstrip('#') for c in colors)}.png"
+            keep.add(img)
+            if not os.path.isfile(img):
+                cursor_tool("preview", style, *colors, img)
+        out.append({"id": style, "name": name, "preview": img})
+    for old in set(glob.glob(d + "/*.png")) - keep:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    return out
+
+
+def system_cursor():
+    if alias_is_ours():
+        os.remove(CURSOR_ALIAS)
+        try:
+            os.rmdir(ICONS + "/default")
+        except OSError:
+            pass
+    show_cursor("default")
+
+
+def apply_cursor(t, style):
+    if style == "system":
+        system_cursor()
+        return
+    r = cursor_tool("build", style if style in CURSORS else "lumen", *cursor_colors(t), ICONS)
+    if not r or r.returncode:
+        print(f"lumen: couldn't make the cursor: {r.stderr.strip() if r else 'lumen-cursor did not run'}", file=sys.stderr)
+        return
+    name = r.stdout.strip()
+    if alias_is_ours() or not os.path.lexists(ICONS + "/default"):
+        write(CURSOR_ALIAS, f"{MARK}, don't edit\n[Icon Theme]\nInherits={name}\n")
+    show_cursor(name)
+
+
+# ---------- browsers ----------
+BROWSER_POLICY = "/usr/bin/omarchy-theme-set-browser-policy"  # Omarchy lets this run as root without a password
+BROWSER_DIRS = {"chromium": "/etc/chromium/policies/managed", "brave": "/etc/brave/policies/managed"}
+
+
+def apply_browser(t):
+    """Chromium takes its colour from a system-wide policy file; light / dark
+    follows the desktop's color-scheme, which apply_gtk sets."""
+    if not live_session() or not os.path.exists(BROWSER_POLICY):
+        return
+    color = t["bg"].lower()
+    stale = []
+    for browser, d in BROWSER_DIRS.items():
+        if not os.path.isdir(d):
+            continue
+        try:
+            with open(d + "/color.json") as f:
+                if json.load(f).get("BrowserThemeColor") == color:
+                    continue
+        except (OSError, ValueError):
+            pass
+        stale.append(browser)
+    if not stale:
+        return
+    r = run(["sudo", "-n", BROWSER_POLICY, color[1:]])  # -n: never stop to ask for a password
+    if not r or r.returncode:
+        print(f"lumen: couldn't colour the browser: {r.stderr.strip() if r else 'no answer'}", file=sys.stderr)
+        return
+    for browser in stale:  # tell open windows to re-read it
+        r = run(["pgrep", "-x", "-u", str(os.getuid()), browser])
+        if r and r.returncode == 0:
+            run([browser, "--refresh-platform-policy", "--no-startup-window"])
+
+
+# ---------- game mode ----------
+# What Hyprland had before is written down first, so it can be put back even if
+# the shell or this command dies halfway. The note lives in the runtime folder
+# and names the Hyprland session: a new login starts with game mode off.
+GAME = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/lumen-game.json"
+GAME_OPTIONS = ("decoration:blur:enabled", "animations:enabled")
+
+
+def hypr_get():
+    out = {}
+    for o in GAME_OPTIONS:
+        r = run(["hyprctl", "getoption", o, "-j"])
+        try:
+            v = json.loads(r.stdout)
+            out[o] = bool(v["bool"] if "bool" in v else v["int"])
+        except (AttributeError, ValueError, KeyError, TypeError):
+            sys.exit(f"lumen: couldn't read {o} from Hyprland, so nothing was changed")
+    return out
+
+
+def hypr_set(values):
+    lua = "".join("hl.config({ " + " = { ".join(o.split(":")) + " = " + str(v).lower() + " }" * o.count(":") + " }) " for o, v in values.items())
+    r = run(["hyprctl", "eval", lua])
+    return bool(r) and r.returncode == 0 and hypr_get() == values
+
+
+def game_note():
+    try:
+        with open(GAME) as f:
+            n = json.load(f)
+        if n["session"] == os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and all(type(n["before"][o]) is bool for o in GAME_OPTIONS):
+            return n
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def game(what):
+    """on, off, status, or again (Hyprland reloaded its config, which undid it)."""
+    if what not in ("on", "off", "status", "again"):
+        sys.exit("usage: lumen game on|off|status")
+    if what != "status" and not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        sys.exit("lumen: Hyprland isn't running")
+    with open(GAME + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        note = game_note()
+        if (what == "on" and not note) or (what == "again" and note):
+            before = hypr_get()
+            write(GAME, json.dumps({"session": os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "before": before}) + "\n")
+        if what == "on" or (what == "again" and note):
+            if not hypr_set({o: False for o in GAME_OPTIONS}):
+                print("lumen: Hyprland didn't take it", file=sys.stderr)
+        elif what == "off" and note:
+            if not hypr_set({o: note["before"][o] for o in GAME_OPTIONS}):
+                sys.exit("lumen: Hyprland didn't take the old settings back, try again")
+            os.remove(GAME)
+        print("on" if game_note() else "off", flush=True)
+    if what in ("on", "off"):  # tell the shell, if it wasn't the one asking
+        run(["qs", "-c", "lumen", "ipc", "call", "lumen", "gameSync"])
+
+
+# ---------- starting ----------
+def start():
+    lib = HOME + "/.local/lib/lumen/lean.so"  # see native/lean.c; the shell works without it
+    if os.path.isfile(lib):
+        os.environ["LD_PRELOAD"] = lib
+    os.execvp("qs", ["qs", "-c", "lumen", "-n", "-d"])
+
+
+def reset():
+    if game_note():
+        game("off")
+    system_cursor()
+    if live_session():
+        run(["omarchy-theme-set-browser"], stdin=subprocess.DEVNULL)
+
+
+def apply(state):
+    t = load_theme(state["theme"], state["wallpaper"])
+    write(CURRENT, json.dumps(t, indent=2) + "\n")  # the shell watches this file
+    apply_hyprland(t)
+    apply_foot(t)
+    apply_hyprlock(t, state["wallpaper"])
+    apply_gtk(t)
+    apply_cursor(t, state["cursor"])
+    apply_browser(t)
+    return t
+
+
+def refresh_dynamic_preview(wallpaper):
+    try:
+        prev = {tid: dynamic_theme(dark, wallpaper) for tid, (_, dark) in DYNAMIC.items()}
+        write(LUMEN + "/dynamic-preview.json", json.dumps(prev) + "\n")
+    except Exception as e:
+        print(f"lumen: dynamic preview failed: {e}", file=sys.stderr)
+
+
+# ---------- wallpapers ----------
+def walls():
+    return sorted(p for p in glob.glob(WALLS + "/*") if p.lower().endswith(IMG_EXT))
+
+
+def set_wall(path):
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        sys.exit(f"lumen: no such file: {path}")
+    s = load_state()
+    s["wallpaper"] = path
+    save_state(s)  # the shell watches state.json and crossfades
+    refresh_dynamic_preview(path)
+    if s["theme"] in DYNAMIC:
+        apply(s)
+    else:
+        apply_hyprlock(load_theme(s["theme"], path), path)
+
+
+def download(url):
+    os.makedirs(WALLS, exist_ok=True)
+    name = os.path.basename(url.split("?")[0]) or "wallpaper.jpg"
+    if not name.lower().endswith(IMG_EXT):
+        name += ".jpg"
+    dest = os.path.join(WALLS, name)
+    if not os.path.exists(dest):
+        req = urllib.request.Request(url, headers={"User-Agent": "lumen-shell/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(dest + ".part", "wb") as f:
+            while chunk := r.read(1 << 16):
+                f.write(chunk)
+        os.replace(dest + ".part", dest)
+    print(dest)
+
+
+# ---------- connected apps ----------
+APPS = LUMEN + "/apps"
+TODO = LUMEN + "/todo.json"
+
+
+def ipc(*args, target="apps"):
+    """Ask the running shell. It checks everything itself; this only carries text."""
+    try:
+        r = subprocess.run(["qs", "-c", "lumen", "ipc", "call", "--", target, *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        sys.exit(f"lumen: couldn't reach the shell: {e}")
+    if r.returncode:
+        sys.exit("lumen: Lumen isn't running")
+    out = r.stdout.strip()
+    if out.startswith("error: "):
+        sys.exit("lumen: " + out[7:])
+    return out
+
+
+SETTINGS = ("dnd", "island", "awake", "game", "widgets", "apps")
+
+
+def get(a):
+    if len(a) > 1 or (a and a[0] not in SETTINGS):
+        sys.exit(f"usage: lumen get [{' | '.join(SETTINGS)}]")
+    try:
+        s = json.loads(ipc("read", target="settings"))
+    except ValueError:
+        sys.exit("lumen: the shell didn't answer")
+    print(json.dumps(s[a[0]] if a else s, ensure_ascii=False))
+
+
+def change(a):
+    """Prints the new value: true, false or the name of a look."""
+    if a[:1] == ["game"] and len(a) == 2 and a[1] in ("on", "off", "toggle"):
+        now = bool(game_note())
+        want = not now if a[1] == "toggle" else a[1] == "on"
+        with contextlib.redirect_stdout(io.StringIO()):
+            game("on" if want else "off")
+        print(json.dumps(want))
+        return
+    named = a[:1] in (["widget"], ["app"], ["look"])
+    if len(a) != (3 if named else 2) or a[0] in ("game", "apps"):
+        sys.exit("usage: lumen set dnd|island|awake|game|widgets on|off|toggle | widget ID on|off|toggle | app ID on|off|toggle | places reset | look ID|all card|bare|glass|tile|board")
+    out = ipc("change", a[0], a[1] if named else "", a[-1], target="settings")
+    if not out.startswith("ok "):
+        sys.exit("lumen: the shell didn't answer")
+    print(out[3:])
+
+
+def layout(a):
+    def ask(*args):
+        try:
+            return json.loads(ipc("layout", *args, target="settings"))
+        except ValueError:
+            sys.exit("lumen: the shell didn't answer, try again")
+    as_json = a[-1:] == ["--json"]
+    a = a[:-1] if as_json else a
+    if a in ([], ["list"]):
+        out = ask("list", "", "")
+        if as_json:
+            print(json.dumps(out, ensure_ascii=False))
+        for l in [] if as_json else out:
+            print(l["name"] + ("  (in use)" if l["current"] else ""))
+        return
+    if a[0] in ("save", "use", "delete") and len(a) > 1:
+        out = ask(a[0], " ".join(a[1:]), "")
+    elif a[0] == "rename" and len(a) == 3:
+        out = ask(*a)
+    elif a == ["undo"]:
+        out = ask("undo", "", "")
+    else:
+        sys.exit("usage: lumen layout [list | save NAME | use NAME | rename OLD NEW | delete NAME | undo] [--json]")
+    print(json.dumps(out, ensure_ascii=False) if as_json else next(iter(out.values())))
+
+
+def app_id(s):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,47}", s):
+        sys.exit("lumen: app ids are small letters, digits, dots and dashes")
+    return s
+
+
+def app(a):
+    if a[:1] == ["list"]:
+        print(ipc("list"))
+    elif a[:1] == ["add"] and len(a) == 2:
+        try:
+            with open(a[1]) as f:
+                m = json.load(f)
+        except (OSError, ValueError) as e:
+            sys.exit(f"lumen: can't read {a[1]}: {e}")
+        i = app_id(str(m.get("id") or os.path.basename(a[1]).removesuffix(".json")) if isinstance(m, dict) else "")
+        write(f"{APPS}/{i}.json", json.dumps(m, indent=2, ensure_ascii=False) + "\n")
+        # wait until the shell has it, so the app can send things straight away
+        if subprocess.run(["qs", "-c", "lumen", "ipc", "show"], capture_output=True).returncode == 0:
+            for _ in range(30):
+                if any(x["id"] == i for x in json.loads(ipc("list"))):
+                    break
+                time.sleep(0.1)
+            else:
+                sys.exit("lumen: Lumen didn't accept that manifest. It needs at least a name, see docs/API.md")
+        print(i)
+    elif a[:1] == ["rm"] and len(a) == 2:
+        try:
+            os.remove(f"{APPS}/{app_id(a[1])}.json")
+        except FileNotFoundError:
+            sys.exit("lumen: no such app")
+    elif a[:1] == ["listen"] and len(a) == 2:
+        listen(app_id(a[1]))
+    else:
+        sys.exit("usage: lumen app add FILE | rm ID | list | listen ID")
+
+
+def listen(i):
+    """Keeps going when the shell restarts."""
+    while True:
+        p = subprocess.Popen(["qs", "-c", "lumen", "ipc", "listen", "apps", "action"], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True)
+        try:
+            for line in p.stdout:
+                try:
+                    e = json.loads(line)
+                    if e.get("app") == i:
+                        print(json.dumps(e, ensure_ascii=False), flush=True)
+                except (ValueError, AttributeError):
+                    pass
+        finally:
+            p.kill()
+        time.sleep(2)
+
+
+def send(kind, a):
+    if len(a) < 2:
+        sys.exit(f"usage: lumen {kind} ID JSON|-|clear")
+    i = app_id(a[0])
+    if a[1] == "clear":
+        ipc(kind + "Clear", i, *([a[2] if len(a) > 2 else ""] if kind == "notify" else []))
+        return
+    data = sys.stdin.read(20000) if a[1] == "-" else a[1]
+    out = ipc(kind, i, data)
+    if out.startswith("ok "):
+        print(out[3:])
+
+
+def theme_watch():
+    """Waits on the file with inotify, so it costs nothing in between."""
+    import ctypes
+    import select
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC)
+    if fd < 0 or libc.inotify_add_watch(fd, LUMEN.encode(), 0x80 | 0x8) < 0:  # moved in, or written
+        sys.exit("lumen: can't watch " + LUMEN)
+    last = None
+    while True:
+        try:
+            with open(CURRENT) as f:
+                t = json.load(f)
+            if t != last:
+                print(json.dumps(t), flush=True)
+                last = t
+        except (OSError, ValueError):
+            pass
+        select.select([fd], [], [])
+        os.read(fd, 65536)
+
+
+def by_pigeon(a, items):
+    """`pigeon todo` makes the change when it's there: it knows repeating tasks. False: it isn't."""
+    if not shutil.which("pigeon"):
+        return False
+    def ask(*args):
+        r = subprocess.run(["pigeon", "todo", *args], capture_output=True, text=True)
+        if r.returncode not in (0, 2):  # 2: a Pigeon from before it had a to-do list
+            sys.exit(r.stderr.strip().replace("pigeon:", "lumen:", 1) or "lumen: Pigeon didn't answer")
+        return None if r.returncode else r.stdout
+    if a[0] == "add":
+        return ask("add", "--json", "--", " ".join(a[1:])) is not None
+    id = items[int(a[1]) - 1].get("id")
+    if not id:
+        all = ask("--all", "--json")
+        if all is None:
+            return False
+        id = json.loads(all)[int(a[1]) - 1]["id"]
+    return ask(a[0], "--json", "--", id) is not None
+
+
+def todo(a):
+    try:
+        with open(TODO) as f:
+            items = json.load(f)
+        if not isinstance(items, list) or not all(isinstance(t, dict) and isinstance(t.get("text"), str) for t in items):
+            raise ValueError("it isn't a list of tasks")
+    except FileNotFoundError:
+        items = []
+    except (OSError, ValueError) as e:
+        sys.exit(f"lumen: can't read {TODO}: {e}")
+    if a in ([], ["list"]):
+        for n, t in enumerate(items, 1):
+            print(f"{n}. [{'x' if t.get('done') else ' '}] {t['text']}" + (f"  ({t['due'].replace('T', ' ')})" if t.get("due") else ""))
+    elif a == ["list", "--json"]:
+        print(json.dumps(items, ensure_ascii=False))
+    elif a[:1] == ["add"] and len(a) > 1 or a[:1] in (["done"], ["rm"]) and len(a) == 2 and a[1].isdigit() and 0 < int(a[1]) <= len(items):
+        if by_pigeon(a, items):
+            return
+        if a[0] == "add":
+            items.append({"text": " ".join(a[1:])[:200], "done": False})
+        elif a[0] == "rm":
+            items.pop(int(a[1]) - 1)
+        else:
+            items[int(a[1]) - 1]["done"] = True
+        write(TODO, json.dumps(items, indent=2, ensure_ascii=False) + "\n")
+    else:
+        sys.exit("usage: lumen todo [add TEXT | done N | rm N | list [--json]]")
+
+
+def main(a):
+    if a[:1] == ["init"]:
+        s = load_state()
+        if not s["wallpaper"] or not os.path.isfile(s["wallpaper"]):
+            w = walls()
+            s["wallpaper"] = w[0] if w else ""
+        save_state(s)
+        apply(s)
+        refresh_dynamic_preview(s["wallpaper"])
+    elif a[:1] == ["game"] and len(a) == 2:
+        game(a[1])
+    elif a[:1] == ["get"]:
+        get(a[1:])
+    elif a[:1] == ["set"]:
+        change(a[1:])
+    elif a[:1] == ["layout"]:
+        layout(a[1:])
+    elif a == ["start"]:
+        start()
+    elif a[:1] == ["reset"]:
+        reset()
+    elif a[:2] == ["theme", "list"]:
+        print(json.dumps(theme_list()))
+    elif a[:2] == ["theme", "set"] and len(a) > 2:
+        if a[2] not in DYNAMIC and a[2] not in theme_files():
+            sys.exit(f"lumen: unknown theme {a[2]}")
+        s = load_state()
+        s["theme"] = a[2]
+        save_state(s)
+        print(apply(s)["name"])
+    elif a[:2] == ["theme", "get"]:
+        with open(CURRENT) as f:
+            print(json.dumps(json.load(f)))
+    elif a[:2] == ["theme", "watch"]:
+        theme_watch()
+    elif a[:1] == ["app"]:
+        app(a[1:])
+    elif a[:1] in (["activity"], ["widget"], ["notify"]):
+        send(a[0], a[1:])
+    elif a[:1] == ["todo"]:
+        todo(a[1:])
+    elif a[:2] == ["cursor", "list"]:
+        print(json.dumps(cursor_list()))
+    elif a[:2] == ["cursor", "set"] and len(a) > 2:
+        if a[2] not in CURSORS:
+            sys.exit(f"lumen: unknown cursor {a[2]}, pick one of: {', '.join(CURSORS)}")
+        s = load_state()
+        s["cursor"] = a[2]
+        save_state(s)
+        apply_cursor(load_theme(s["theme"], s["wallpaper"]), a[2])
+    elif a[:2] == ["wall", "set"] and len(a) > 2:
+        set_wall(a[2])
+    elif a[:2] == ["wall", "random"]:
+        w = [p for p in walls() if p != load_state()["wallpaper"]]
+        if w:
+            set_wall(random.choice(w))
+    elif a[:2] == ["wall", "get"] and len(a) > 2:
+        download(a[2])
+    else:
+        print(__doc__)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (KeyboardInterrupt, BrokenPipeError):
+        sys.exit(130)

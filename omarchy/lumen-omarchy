@@ -1,0 +1,43 @@
+#!/bin/bash
+# Swap Omarchy's shell for Lumen, or back.   lumen-omarchy start|stop
+# start runs at login and after `omarchy update`, which can bring Omarchy's shell back.
+unset QT_QPA_PLATFORM
+export PATH="$HOME/.local/bin:$PATH" OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || { echo "Run this inside the desktop" >&2; exit 1; }
+runs() { quickshell list -a -j 2>/dev/null | jq -e --arg p "$1/" 'any(.[]; .config_path | startswith($p))' >/dev/null 2>&1; }
+ours=$HOME/.config/quickshell/lumen theirs=$OMARCHY_PATH/shell
+# a clean kill tells Omarchy's launcher that it was on purpose
+end() { for _ in 1 2 3 4 5; do timeout 30 quickshell kill "$@" --any-display >/dev/null 2>&1 || break; done; }
+
+case ${1:-} in
+start)
+    lumen init >/dev/null 2>&1
+    end -p "$theirs"
+    runs "$ours" || (cd "$HOME" && lumen start) >/dev/null 2>&1
+    # the list in Studio, Keys
+    mkdir -p "$HOME/.cache/lumen"
+    hyprctl binds -j 2>/dev/null | jq -c '
+        def mods: . as $m | [[64,"SUPER"],[4,"CTRL"],[8,"ALT"],[1,"SHIFT"]] | map(select(($m / .[0] | floor) % 2 == 1) | .[1]);
+        [.[] | select((.description // "") != "" and (.submap // "") == "")
+            | (.modmask | mods) as $m | (if .key != "" then .key else "code:\(.keycode)" end) as $k
+            | {section: (if $m == [] then "Keys" else $m | map(.[:1] + (.[1:] | ascii_downcase)) | join(" + ") end),
+               keys: ($m + [if ($k | length) == 1 then $k | ascii_upcase else $k end] | join(" + ")), desc: .description}]
+        | unique | sort_by([(.section | split("+") | length), .section, .keys])' > "$HOME/.cache/lumen/keybinds.json.new" \
+        && mv "$HOME/.cache/lumen/keybinds.json.new" "$HOME/.cache/lumen/keybinds.json"
+    for _ in {1..20}; do runs "$ours" && break; sleep 0.5; done; sleep 2
+    if ! runs "$ours"; then   # never leave the desktop without a shell
+        omarchy-restart-shell
+        notify-send "Lumen didn't start" "Omarchy's own shell is back."
+        exit 1
+    fi
+    # Omarchy's idle and sleep lock live in its shell, so hypridle and hyprlock do that now
+    lumen-do idle && systemctl --user stop omarchy-sleep-lock.service >/dev/null 2>&1
+    exit 0 ;;
+stop)
+    lumen reset >/dev/null 2>&1
+    end -c lumen
+    pkill -u "$UID" -x hypridle
+    systemctl --user start omarchy-sleep-lock.service >/dev/null 2>&1
+    runs "$theirs" || omarchy-restart-shell ;;
+*) sed -n 2,3p "$0"; exit 1 ;;
+esac

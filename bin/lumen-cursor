@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""lumen-cursor: draws the Lumen cursor set in a theme's colours.
+
+  lumen-cursor build <style> <accent> <accent2> <line> <icons-dir>   print the cursor theme's name
+  lumen-cursor sheet <style> <accent> <accent2> <line> <out.png>     contact sheet, to look at them
+  lumen-cursor preview <style> <accent> <accent2> <line> <out.png>   arrow, hand and text side by side
+
+Styles: lumen, hollow, classic, pixel, dot.
+
+Every shape is drawn once as SVG on a 32x32 grid (= cursor size 24), rendered
+with rsvg-convert and written as Xcursor files, which Hyprland, GTK, Qt,
+browsers and X11 apps can all read. Finished themes are kept, so switching back
+to one is instant.
+"""
+import hashlib
+import io
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+from PIL import Image
+
+VERSION = "2"  # bump after changing a shape, so cached themes are redrawn
+SIZES = (24, 30, 36, 48, 60, 72)
+GRID = 32
+FRAMES, DELAY = 20, 45  # the spinner
+KEEP = 6  # finished themes to keep around
+
+
+# ---------- drawing ----------
+# A shape is a list of parts. Each part is (svg element, stroke width, filled?).
+# All parts are first drawn fatter in the line colour, then in the gradient on
+# top, so a shape gets one clean outline around its silhouette.
+def line(d, w=2.6):
+    return (f'<path d="{d}"', w, False)
+
+
+def solid(d, w=1.6):
+    return (f'<path d="{d}"', w, True)
+
+
+def ring(cx, cy, r, w=2.6):
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}"', w, False)
+
+
+def dot(cx, cy, r):
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}"', 0, True)
+
+
+def draw(parts, outline=1.5):
+    out = []
+    for paint, extra in (("LINE", 2 * outline), ("url(#g)", 0)):
+        for el, w, filled in parts:
+            out.append(f'{el} fill="{paint if filled else "none"}" stroke="{paint}" stroke-width="{w + extra}"/>')
+    return "".join(out)
+
+
+def turn(svg, angle):
+    return f'<g transform="rotate({angle} 16 16)">{svg}</g>'
+
+
+ARROW = [solid("M6 5 L6 22.6 L10.7 18.3 L18.6 17.6 Z", 2.4)]
+
+
+def badge(parts):
+    return draw(ARROW) + draw(parts, 1.3)
+
+
+def fingers(tops, palm, thumb):
+    """A hand: round-capped strokes for the fingers, a filled palm, thin gaps between."""
+    xs = (12, 15.6, 19.2, 22.6)
+    parts = [line(f"M{x} {y} L{x} 19", 3.5) for x, y in zip(xs, tops)]
+    parts += [line(thumb, 3.4), solid(palm, 1)]
+    gaps = "".join(f'<path d="M{(a + b) / 2} {max(ta, tb) + 1} L{(a + b) / 2} 17.5" stroke="LINE" stroke-width="0.9" fill="none"/>'
+                   for a, b, ta, tb in zip(xs, xs[1:], tops, tops[1:]))
+    return draw(parts) + gaps
+
+
+PALM = "M10.8 17 L23.8 17 L23.8 21 C23.8 25 21.6 27 18.4 27 L16.4 27 C13.6 27 12.2 25.6 10.8 23.4 Z"
+
+
+def spinner(cx, cy, r, w, frame):
+    a = 2 * math.pi * frame / FRAMES
+    x0, y0 = cx + r * math.cos(a), cy + r * math.sin(a)
+    x1, y1 = cx + r * math.cos(a + 4.2), cy + r * math.sin(a + 4.2)
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="LINE" stroke-width="{w + 3}"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="url(#g)" stroke-opacity="0.28" stroke-width="{w}"/>'
+            f'<path d="M{x0:.3f} {y0:.3f} A{r} {r} 0 1 1 {x1:.3f} {y1:.3f}" fill="none" stroke="url(#g)" stroke-width="{w}"/>')
+
+
+DOUBLE = draw([line("M6 16 L26 16"), line("M10.5 11.5 L6 16 L10.5 20.5"), line("M21.5 11.5 L26 16 L21.5 20.5")])
+SPLIT = draw([line("M16 7 L16 25"), line("M5 16 L11 16"), line("M8.6 12.4 L5 16 L8.6 19.6"),
+              line("M21 16 L27 16"), line("M23.4 12.4 L27 16 L23.4 19.6")])
+MOVE = draw([line("M16 5 L16 27"), line("M5 16 L27 16"),
+             line("M12.8 8.2 L16 5 L19.2 8.2"), line("M12.8 23.8 L16 27 L19.2 23.8"),
+             line("M8.2 12.8 L5 16 L8.2 19.2"), line("M23.8 12.8 L27 16 L23.8 19.2")], 1.4)
+IBEAM = draw([line("M16 8 L16 24", 2), line("M12.5 6 C14.5 6 16 6.8 16 8.4 C16 6.8 17.5 6 19.5 6", 2),
+              line("M12.5 26 C14.5 26 16 25.2 16 23.6 C16 25.2 17.5 26 19.5 26", 2)], 1.3)
+LENS = [ring(14, 14, 7.5), line("M19.6 19.6 L26 26", 3.2), line("M10.8 14 L17.2 14", 2)]
+CENTRE = (16, 16)
+TIP = (5, 4)
+
+# name: (hotspot, svg or list of frames, other names for the same cursor)
+SHAPES = {
+    "default": (TIP, draw(ARROW), "left_ptr arrow top_left_arrow move dnd-move X_cursor center_ptr wayland-cursor"),
+    "pointer": ((12, 5), fingers((6.5, 12.5, 13, 14), PALM, "M8.2 17.6 L11.8 21.4"),
+                "hand2 hand1 pointing_hand hand e29285e634086352946a0e7090d73106 9d800788f1b08800ae810202380a0822"),
+    "grab": ((16, 16), fingers((9, 7, 8, 10.5), PALM, "M8 16.6 L11.8 21.4"),
+             "openhand 5aca4d189052212118709018842178c0 9141b49c8149039304290b508d208c40"),
+    "grabbing": ((16, 18), fingers((14, 13, 13.4, 14.4), PALM, "M9.8 18.4 L11.8 21.4"),
+                 "closedhand dnd-none 208530c400c041818281048008011002 fcf21c00b30f7e3f83fe0dfd12e71cff"),
+    "text": (CENTRE, IBEAM, "xterm ibeam"),
+    "vertical-text": (CENTRE, turn(IBEAM, 90), ""),
+    "crosshair": (CENTRE, draw([line("M16 5 L16 12.5", 2), line("M16 19.5 L16 27", 2), line("M5 16 L12.5 16", 2),
+                                line("M19.5 16 L27 16", 2), dot(16, 16, 1.2)], 1.3),
+                  "cross tcross cross_reverse diamond_cross color-picker"),
+    "cell": (CENTRE, draw([line("M16 8 L16 24", 4), line("M8 16 L24 16", 4)]), "plus"),
+    "wait": (CENTRE, [spinner(16, 16, 8.5, 3.4, f) for f in range(FRAMES)], "watch"),
+    "progress": (TIP, [draw(ARROW) + spinner(23, 22.5, 4.4, 2.4, f) for f in range(FRAMES)],
+                 "left_ptr_watch half-busy 00000000000000020006000e7e9ffc3f 08e8e1c95fe2fc01f976f1e063a24ccd"),
+    "help": (TIP, badge([line("M20.4 19.6 C20.4 15.6 26.6 15.8 26.2 19.6 C26 21.8 23.3 21.6 23.3 24", 2.1), dot(23.3, 27.3, 1.3)]),
+             "question_arrow whats_this left_ptr_help d9ce0ab605698f320427677b458ad60b 5c6cd98b3f3ebcb1f9c7f1c204630408"),
+    "context-menu": (TIP, badge([line("M20 20 L27 20", 2), line("M20 23.6 L27 23.6", 2), line("M20 27.2 L27 27.2", 2)]), "dnd-ask"),
+    "copy": (TIP, badge([line("M23.5 19 L23.5 27", 2.4), line("M19.5 23 L27.5 23", 2.4)]),
+             "dnd-copy 1081e37283d90000800003c07f3ef6bf 6407b0e94181790501fd1e167b474872 b66166c04f8c3109214a4fbd64a50fc8"),
+    "alias": (TIP, badge([line("M19.5 27 C19.5 22.6 21.6 21.4 26.4 21.4", 2.2), line("M23.6 18.2 L26.9 21.4 L23.6 24.6", 2.2)]),
+              "link dnd-link 3085a0e285430894940527032f8b26df 640fb0e74195791501fd1ed57b41487f a2a266d0498c3104214a47bd64ab0fc8"),
+    "no-drop": (TIP, badge([ring(23.2, 23, 4.2, 2.2), line("M20.4 20.2 L26 25.8", 2.2)]), "dnd-no-drop 03b6e0fcb3499374a867c041f52298f0"),
+    "not-allowed": (CENTRE, draw([ring(16, 16, 8.6, 3), line("M10 10 L22 22", 3)]), "crossed_circle forbidden circle pirate"),
+    "all-scroll": (CENTRE, MOVE, "all-resize fleur size_all"),
+    "ew-resize": (CENTRE, DOUBLE, "e-resize w-resize left_side right_side sb_h_double_arrow h_double_arrow size_hor "
+                                  "028006030e0e7ebffc7f7070c0600140"),
+    "ns-resize": (CENTRE, turn(DOUBLE, 90), "n-resize s-resize top_side bottom_side sb_v_double_arrow v_double_arrow double_arrow "
+                                            "size_ver 00008160000006810000408080010102"),
+    "nwse-resize": (CENTRE, turn(DOUBLE, 45), "nw-resize se-resize top_left_corner bottom_right_corner bd_double_arrow size_fdiag "
+                                              "c7088f0f3e6c8088236ef8e1e3e70000"),
+    "nesw-resize": (CENTRE, turn(DOUBLE, -45), "ne-resize sw-resize top_right_corner bottom_left_corner fd_double_arrow size_bdiag "
+                                               "fcf1c3c7cd4491d801f1e1c78f100000"),
+    "col-resize": (CENTRE, SPLIT, "split_h 14fef782d02440884392942c11205230"),
+    "row-resize": (CENTRE, turn(SPLIT, 90), "split_v 2870a09082c103050810ffdffffe0204"),
+    "zoom-in": ((14, 14), draw(LENS + [line("M14 10.8 L14 17.2", 2)]), "zoom_in"),
+    "zoom-out": ((14, 14), draw(LENS), "zoom_out"),
+}
+
+
+# ---------- other styles ----------
+def restyle(**changed):
+    return {n: (changed[n.replace("-", "_")] + (names,) if n.replace("-", "_") in changed else (hot, art, names))
+            for n, (hot, art, names) in SHAPES.items()}
+
+
+def with_arrow(arrow, tip):
+    """The standard shapes, with another arrow under the badges."""
+    out = {}
+    for n, (hot, art, names) in SHAPES.items():
+        old = draw(ARROW)
+        swap = lambda a: a.replace(old, arrow, 1)
+        out[n] = (tip if hot == TIP else hot, [swap(a) for a in art] if isinstance(art, list) else swap(art), names)
+    return out
+
+
+CLASSIC = with_arrow(draw([solid("M7 4.5 L7 22.5 L11.2 18.8 L13.9 25 L16.9 23.7 L14.2 17.6 L19.6 17.2 Z", 0.8)], 1.3), (6, 4))
+
+# iPad-style: a see-through dot that turns into a ring over links.
+DOT = (f'<circle cx="11" cy="11" r="6.6" fill="url(#g)" fill-opacity="0.6" stroke="LINE" stroke-width="3.6"/>'
+       f'<circle cx="11" cy="11" r="6.6" fill="none" stroke="url(#g)" stroke-width="1.8"/>')
+DOTS = {**with_arrow(DOT, (11, 11))}
+DOTS["pointer"] = (CENTRE, draw([ring(16, 16, 9.5, 2.6), dot(16, 16, 2.6)]), SHAPES["pointer"][2])
+DOTS["grab"] = (CENTRE, draw([ring(16, 16, 9.5, 2.6), dot(16, 16, 5)]), SHAPES["grab"][2])
+DOTS["grabbing"] = (CENTRE, draw([ring(16, 16, 6.5, 2.6), dot(16, 16, 3.6)]), SHAPES["grabbing"][2])
+
+# Pixel: drawn by hand on a 16x16 grid.
+P_ARROW = """
+................
+.#..............
+.##.............
+.###............
+.####...........
+.#####..........
+.######.........
+.#######........
+.########.......
+.#####..........
+.##.##..........
+.#...##.........
+.....##.........
+"""
+P_HAND = """
+................
+.....##.........
+.....##.........
+.....##.........
+.....##.........
+.....##.##......
+.....##.##.##...
+.##..##.##.##.#.
+.###.##.##.##.#.
+..##.##########.
+..#############.
+...############.
+...###########..
+....##########..
+.....########...
+"""
+P_GRAB = """
+................
+.......##.......
+....##.##.##....
+....##.##.##.#..
+....##.##.##.##.
+....##.##.##.##.
+....##.##.##.##.
+.##.##.##.##.##.
+.##.###########.
+.##############.
+..#############.
+...############.
+...###########..
+....##########..
+.....########...
+"""
+P_FIST = """
+................
+................
+................
+................
+................
+....##.##.##....
+....##.##.##.##.
+....##.##.##.##.
+..#.###########.
+.##############.
+.##############.
+..#############.
+...###########..
+....##########..
+.....########...
+"""
+P_TEXT = """
+................
+................
+.....##.##......
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+.....##.##......
+"""
+P_CROSS = """
+................
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+................
+.#####.#.#####..
+................
+.......#........
+.......#........
+.......#........
+.......#........
+.......#........
+"""
+P_EW = """
+................
+................
+................
+................
+....#.....#.....
+...##.....##....
+..###.....###...
+.#############..
+..###.....###...
+...##.....##....
+....#.....#.....
+"""
+P_DIAG = """
+................
+................
+..######........
+..#####.........
+..####..........
+..#####.........
+..##.###........
+..#...###.#.....
+.......#####....
+........####....
+.......#####....
+......######....
+"""
+P_MOVE = """
+................
+.......#........
+......###.......
+.....#####......
+.......#........
+...#...#...#....
+..##...#...##...
+.#############..
+..##...#...##...
+...#...#...#....
+.......#........
+.....#####......
+......###.......
+.......#........
+"""
+P_NO = """
+................
+................
+.....#####......
+...###...###....
+...###.....#....
+..##.##.....#...
+..#...##....#...
+..#....##...#...
+..#.....##..#...
+..#......##.#...
+...#......##....
+...###...###....
+.....#####......
+"""
+P_COL = """
+................
+......#.#.......
+......#.#.......
+......#.#.......
+...#..#.#..#....
+..##..#.#..##...
+.####.#.#.####..
+..##..#.#..##...
+...#..#.#..#....
+......#.#.......
+......#.#.......
+......#.#.......
+"""
+P_ZOOM = """
+................
+....#####.......
+...#.....#......
+..#...X...#.....
+..#...X...#.....
+..#.XX#XX.#.....
+..#...X...#.....
+..#...X...#.....
+...#.....#......
+....######......
+.........###....
+..........###...
+...........###..
+............##..
+"""
+P_HELP = ".###.\n#...#\n...#.\n..#..\n.....\n..#.."
+P_MENU = "#####\n.....\n#####\n.....\n#####"
+P_PLUS = "..#..\n..#..\n#####\n..#..\n..#.."
+P_LINK = "...#.\n.####\n#..#.\n#....\n#...."
+P_STOP = ".###.\n##..#\n#.#.#\n#..##\n.###."
+
+
+def grid(text, x0=0, y0=0):
+    return {(x0 + x, y0 + y) for y, row in enumerate(text.strip("\n").split("\n")) for x, c in enumerate(row) if c == "#"}
+
+
+def pixels(on, dim=()):
+    """Squares, with a one-square outline around them."""
+    edge = {(x + dx, y + dy) for x, y in on for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))} - on
+    sq = lambda cells: "".join(f"M{x * 2} {y * 2}h2v2h-2z" for x, y in sorted(cells) if 0 <= x < 16 and 0 <= y < 16)
+    out = f'<path shape-rendering="crispEdges" d="{sq(edge)}" fill="LINE"/><path shape-rendering="crispEdges" d="{sq(on)}" fill="url(#g)"/>'
+    if dim:
+        out += f'<path shape-rendering="crispEdges" d="{sq(dim)}" fill="LINE" fill-opacity="0.6"/>'
+    return out
+
+
+def pixel_spin(cx, cy, spots, f):
+    """Squares round a circle, the lit part running round."""
+    n = len(spots)
+    cells = [{(cx + x + i, cy + y + j) for i in range(w) for j in range(w)} for x, y, w in spots]
+    head = f * n // FRAMES
+    return set().union(*cells), set().union(*(cells[(head + k) % n] for k in range(1, n // 2 + 1)))
+
+
+def pixel_shapes():
+    flip = lambda c: {(y, x) for x, y in c}
+    mirror = lambda c: {(13 - x, y) for x, y in c}
+    arrow, hot = grid(P_ARROW), (2, 2)
+    big = [(-1, -6, 2), (3, -4, 2), (5, -1, 2), (3, 3, 2), (-1, 5, 2), (-5, 3, 2), (-7, -1, 2), (-5, -4, 2)]
+    small = [(0, -2, 1), (1, -1, 1), (2, 0, 1), (1, 1, 1), (0, 2, 1), (-1, 1, 1), (-2, 0, 1), (-1, -1, 1)]
+    spin = lambda at, spots, f, under=frozenset(): (lambda r: pixels(under | r[0], r[1]))(pixel_spin(*at, spots, f))
+    mid = (15, 15)
+    ew, diag, col = grid(P_EW), grid(P_DIAG), grid(P_COL)
+    minus, plus = grid(P_ZOOM.replace("X", ".")), grid(P_ZOOM.replace("X", "#"))
+    minus |= {(x, 5) for x in range(4, 9)}
+    b = lambda art: (hot, pixels(arrow | grid(art, 10, 10)))
+    return restyle(
+        default=(hot, pixels(arrow)), pointer=((12, 3), pixels(grid(P_HAND))), grab=(mid, pixels(grid(P_GRAB))),
+        grabbing=(mid, pixels(grid(P_FIST))), text=(mid, pixels(grid(P_TEXT))), vertical_text=(mid, pixels(flip(grid(P_TEXT)))),
+        crosshair=(mid, pixels(grid(P_CROSS))), cell=(mid, pixels({(x, y) for x in range(3, 12) for y in (7,)} | {(7, y) for y in range(3, 12)})),
+        wait=(mid, [spin((7, 7), big, f) for f in range(FRAMES)]),
+        progress=(hot, [spin((12, 12), small, f, arrow) for f in range(FRAMES)]),
+        help=b(P_HELP), context_menu=b(P_MENU), copy=b(P_PLUS), alias=b(P_LINK), no_drop=b(P_STOP),
+        not_allowed=(mid, pixels(grid(P_NO))), all_scroll=(mid, pixels(grid(P_MOVE))),
+        ew_resize=(mid, pixels(ew)), ns_resize=(mid, pixels(flip(ew))),
+        nwse_resize=((13, 13), pixels(diag)), nesw_resize=((14, 13), pixels(mirror(diag))),
+        col_resize=(mid, pixels(col)), row_resize=(mid, pixels(flip(col))),
+        zoom_in=((13, 11), pixels(plus)), zoom_out=((13, 11), pixels(minus)))
+
+
+STYLES = {"lumen": SHAPES, "hollow": SHAPES, "classic": CLASSIC, "dot": DOTS}
+
+
+def shapes_for(style):
+    if style == "pixel" and style not in STYLES:
+        STYLES[style] = pixel_shapes()
+    if style not in STYLES:
+        sys.exit(f"lumen-cursor: unknown style {style}")
+    return STYLES[style]
+
+
+def render(style, accent, accent2, outline, size, only=None):
+    """One sheet with every frame, cut into pictures: far quicker than one render each."""
+    shapes = {n: s for n, s in shapes_for(style).items() if not only or n in only}
+    cells = [(n, f) for n, (_, art, _) in shapes.items() for f in (art if isinstance(art, list) else [art])]
+    cols = len(only) if only else 8
+    rows = math.ceil(len(cells) / cols)
+    px = round(GRID * size / 24)
+    body = "".join(f'<svg x="{i % cols * GRID}" y="{i // cols * GRID}" width="{GRID}" height="{GRID}">{art}</svg>'
+                   for i, (_, art) in enumerate(cells))
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{cols * px}" height="{rows * px}" viewBox="0 0 {cols * GRID} {rows * GRID}" '
+           'stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" '
+           f'x1="5" y1="5" x2="25" y2="27"><stop offset="0.1" stop-color="{accent}"/><stop offset="0.9" stop-color="{accent2}"/>'
+           f'</linearGradient></defs>{body.replace("LINE", outline)}</svg>')
+    if style == "hollow":  # theme background inside, gradient around it
+        svg = svg.replace(f'"{outline}"', '"SWAP"').replace('="url(#g)"', f'="{outline}"').replace('"SWAP"', '"url(#g)"')
+    png = subprocess.run(["rsvg-convert", "-f", "png"], input=svg.encode(), capture_output=True, check=True, timeout=30).stdout
+    sheet = Image.open(io.BytesIO(png)).convert("RGBA")
+    frames = {}
+    for i, (name, _) in enumerate(cells):
+        x, y = i % cols * px, i // cols * px
+        frames.setdefault(name, []).append(sheet.crop((x, y, x + px, y + px)))
+    return sheet, frames
+
+
+# ---------- Xcursor files ----------
+def xcursor(images):
+    """images: (nominal size, hot x, hot y, delay ms, RGBA picture)"""
+    head = struct.pack("<4sIII", b"Xcur", 16, 0x10000, len(images))
+    pos = 16 + 12 * len(images)
+    toc, chunks = b"", b""
+    for size, hx, hy, delay, im in images:
+        r, g, b, a = im.convert("RGBa").split()  # premultiplied
+        data = Image.merge("RGBA", (b, g, r, a)).tobytes()
+        toc += struct.pack("<III", 0xFFFD0002, size, pos + len(chunks))
+        chunks += struct.pack("<9I", 36, 0xFFFD0002, size, 1, im.width, im.height, hx, hy, delay) + data
+    return head + toc + chunks
+
+
+def build(style, accent, accent2, outline, icons):
+    key = hashlib.sha1("|".join((VERSION, style, accent, accent2, outline)).encode()).hexdigest()[:8]
+    name = f"Lumen-{key}"
+    dest = os.path.join(icons, name)
+    if os.path.isfile(dest + "/index.theme"):
+        os.utime(dest)
+        return name
+    os.makedirs(icons, exist_ok=True)
+    rendered = {s: render(style, accent, accent2, outline, s)[1] for s in SIZES}
+    tmp = tempfile.mkdtemp(prefix=".lumen-cursor-", dir=icons)
+    try:
+        os.chmod(tmp, 0o755)
+        os.mkdir(tmp + "/cursors")
+        for shape, ((hx, hy), _, aliases) in shapes_for(style).items():
+            images = []
+            for s in SIZES:
+                frames = rendered[s][shape]
+                k = frames[0].width / GRID
+                images += [(s, round(hx * k), round(hy * k), DELAY if len(frames) > 1 else 0, f) for f in frames]
+            with open(f"{tmp}/cursors/{shape}", "wb") as f:
+                f.write(xcursor(images))
+            for alias in aliases.split():
+                os.symlink(shape, f"{tmp}/cursors/{alias}")
+        with open(tmp + "/index.theme", "w") as f:
+            f.write(f"[Icon Theme]\nName={name}\nComment=Lumen cursors in your theme's colours\nInherits=Adwaita\n")
+        shutil.rmtree(dest, ignore_errors=True)
+        os.rename(tmp, dest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    old = sorted((d for d in os.listdir(icons) if d.startswith("Lumen-") and d != name),
+                 key=lambda d: os.path.getmtime(os.path.join(icons, d)), reverse=True)
+    for d in old[KEEP - 1:]:
+        shutil.rmtree(os.path.join(icons, d), ignore_errors=True)
+    return name
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if len(a) == 6 and a[0] == "build":
+        print(build(*a[1:]))
+    elif len(a) == 6 and a[0] == "sheet":
+        render(*a[1:5], 72)[0].save(a[5])
+    elif len(a) == 6 and a[0] == "preview":
+        render(*a[1:5], 48, ("default", "pointer", "text"))[0].save(a[5], "PNG")
+    else:
+        sys.exit(__doc__)

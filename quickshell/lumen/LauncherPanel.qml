@@ -1,0 +1,336 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
+import Quickshell.Hyprland
+import Quickshell.Io
+import "Remind.js" as Remind
+import "LauncherRules.js" as Rules
+
+// App launcher inside the island.
+//   type to search apps, open windows, Relay's workflows and project folders · "=2*21" calculator · "/" lists commands · Enter launches
+//   ";" what you copied (Shift+Delete forgets one) · ":" emoji
+// Lumen.openMenu shows a short list instead: capture, record, share, reminder, task or project.
+Item {
+    id: root
+    implicitWidth: 560
+    implicitHeight: 74 + Math.min(list.count, 7) * 52 + (list.count > 0 ? 8 : 0) + (hint.visible ? 40 : 0)
+
+    property string query: ""
+    readonly property string menu: Lumen.launcherMenu
+    readonly property bool calc: !menu && query.startsWith("=")
+    readonly property bool clip: !menu && query.startsWith(";")
+    readonly property bool emoji: !menu && query.startsWith(":")
+    onEmojiChanged: if (emoji) Clips.loadEmojis()
+    readonly property string calcResult: {
+        if (!calc) return "";
+        const expr = query.slice(1).replace(/\^/g, "**").replace(/,/g, ".");
+        if (!/^[0-9+\-*/().%\s*]*$/.test(expr) || expr.trim() === "") return "";
+        try { const v = Function("'use strict'; return (" + expr + ")")(); return Number.isFinite(v) ? String(+v.toFixed(10)) : "" }
+        catch (e) { return "" }
+    }
+
+    Component.onCompleted: { if (!menu) Flows.load(); if (!menu || menu === "project") Projects.load() }
+
+    // ---------- menus ----------
+    // the panel is gone by the time the command looks at the screen
+    function later(args) { Lumen.close(); Quickshell.execDetached(["sh", "-c", "sleep 0.45; exec \"$@\"", "sh", Lumen.home + "/.local/bin/lumen-do"].concat(args)) }
+    readonly property var recordings: Sys.recording
+        ? [{ name: "Stop recording", comment: Sys.recTime, icon: "stop_circle", run: () => { Lumen.close(); Sys.toggleRecording() } }]
+        : [{ name: "Record the screen", comment: "With sound", icon: "screen_record", run: () => later(["record"]) },
+           { name: "Record the screen and microphone", comment: "With sound", icon: "mic", run: () => later(["record", "mic"]) },
+           { name: "Record the screen, silent", comment: "No sound", icon: "volume_off", run: () => later(["record", "silent"]) },
+           { name: "Record an area", comment: "With sound", icon: "screenshot_region", run: () => later(["record", "sound", "area"]) }]
+    readonly property var menus: ({
+        capture: [{ name: "Screenshot", comment: "An area, a window or the screen", icon: "screenshot_region", run: () => later(["snap"]) },
+                  { name: "Screenshot of the whole screen", comment: "", icon: "screenshot_monitor", run: () => later(["snap", "fullscreen"]) },
+                  ...recordings,
+                  { name: "Copy text from the screen", comment: "", icon: "document_scanner", run: () => later(["ocr"]) },
+                  { name: "Read a QR code", comment: "Copies what it says", icon: "qr_code_scanner", run: () => later(["qr"]) },
+                  { name: "Pick a colour", comment: "Copies it", icon: "colorize", run: () => later(["color"]) }],
+        record: recordings,
+        share: [{ name: "Share the clipboard", comment: "With LocalSend, to a device near you", icon: "content_paste", run: () => later(["share", "clipboard"]) },
+                { name: "Share files", comment: "", icon: "draft", run: () => later(["share", "file"]) },
+                { name: "Share a folder", comment: "", icon: "folder", run: () => later(["share", "folder"]) },
+                { name: "Receive", comment: "Opens LocalSend", icon: "download", run: () => later(["share", "receive"]) }]
+    })
+    readonly property var menuLooks: ({ capture: ["screenshot_region", "Capture"], record: ["screen_record", "Record"], share: ["ios_share", "Share"],
+                                       reminder: ["alarm", "15 tea   1h30 call   18:30 dinner"],
+                                       task: ["add_task", "Add a task, like: math homework friday 5pm"],
+                                       project: ["folder_code", "Which project?   Shift+Enter opens the folder"] })
+    // what Pigeon makes of the words, while they're typed
+    property var read: null
+    property string readOf: ""
+    onQueryChanged: if (menu === "task") reading.restart()
+    Timer { id: reading; interval: 180; onTriggered: if (preview.running) restart(); else if (root.query.trim()) { preview.text = root.query.trim(); preview.running = true } }
+    Process {
+        id: preview
+        property string text
+        command: ["timeout", "10", "pigeon", "todo", "preview", "--json", "--", text]
+        stdout: StdioCollector { id: previewOut }
+        onExited: code => { try { root.read = code === 0 ? JSON.parse(previewOut.text) : null } catch (e) { root.read = null } root.readOf = text }
+    }
+    function taskNote() {
+        const r = read, line = query.trim();
+        if (!r || readOf !== line) return "Enter adds it";
+        const d = r.due ? new Date(r.due.slice(0, 10) + "T12:00") : null, time = (r.due || "").slice(11, 16);
+        return [d ? Qt.formatDate(d, "dddd d MMMM") + (time ? " at " + time : "") : "No date", r.repeat ? "repeats " + r.repeat : "", r.list ? "in " + r.list : ""].filter(x => x).join(", ");
+    }
+    property var reminders: []
+    Process {
+        id: remindersProc
+        running: root.menu === "reminder"
+        command: [Lumen.home + "/.local/bin/lumen-do", "reminders"]
+        stdout: StdioCollector { onStreamFinished: { try { root.reminders = JSON.parse(text).reminders || [] } catch (e) {} } }
+    }
+    readonly property var menuResults: {
+        const q = query.trim().toLowerCase();
+        if (menu === "task") return q ? [{ kind: "cmd", data: { name: (readOf === query.trim() && read?.text) || query.trim(), comment: taskNote(), icon: "add_task", run: () => { Todo.add(query); Lumen.close() } } }] : [];
+        if (menu === "project") return Projects.rows(q, Infinity).map(x => ({ kind: "project", data: x }));
+        if (menu !== "reminder") return (menus[menu] ?? []).filter(x => q.split(/\s+/).every(w => x.name.toLowerCase().includes(w))).map(x => ({ kind: "cmd", data: x }));
+        const now = new Date(), r = Remind.parse(query, now), out = [];
+        if (r) {
+            const at = new Date(now.getTime() + r.minutes * 60000);
+            out.push({ kind: "cmd", data: { name: r.text || "Reminder", comment: "In " + Remind.length(r.minutes) + ", at " + Qt.formatDateTime(at, at.getDate() === now.getDate() ? "HH:mm" : "HH:mm ddd"), icon: "alarm_add",
+                                            run: () => { Lumen.close(); Quickshell.execDetached([Lumen.home + "/.local/bin/lumen-do", "remind", String(r.minutes), r.text]) } } });
+        }
+        if (q === "") for (const t of reminders)
+            out.push({ kind: "reminder", data: { name: String(t.label), comment: "At " + t.atTime + ". Shift+Delete removes it", icon: "alarm", unit: String(t.unit) } });
+        return out;
+    }
+
+    readonly property var commands: [
+        { name: "Themes", comment: "Change the colour theme", icon: "palette", run: () => Lumen.openStudio("themes") },
+        { name: "Wallpapers", comment: "Pick a wallpaper", icon: "image", run: () => Lumen.openStudio("walls") },
+        { name: "Discover wallpapers", comment: "Download new wallpapers", icon: "travel_explore", run: () => Lumen.openStudio("discover") },
+        { name: "App store", comment: "Install apps", icon: "storefront", run: () => Lumen.openStudio("apps") },
+        { name: "Random wallpaper", comment: "Shuffle", icon: "shuffle", run: () => { Lumen.close(); Lumen.lumen(["wall", "random"]) } },
+        { name: "Overview", comment: "Every workspace and window", icon: "grid_view", run: () => Lumen.toggle("overview") },
+        { name: "Clipboard", comment: "What you copied", icon: "content_paste", run: () => input.text = ";" },
+        { name: "Emoji", comment: "Search and type one", icon: "mood", run: () => input.text = ":" },
+        { name: "Clear clipboard history", comment: "Forget everything copied", icon: "delete_sweep", run: () => { Clips.clear(); Lumen.close() } },
+        { name: "Capture", comment: "Screenshots, recording, text, QR codes, colours", icon: "screenshot_region", run: () => Lumen.openMenu("capture") },
+        { name: "Add a task", comment: "To your to-do list", icon: "add_task", run: () => Lumen.openMenu("task") },
+        { name: "Reminders", comment: "Set one or see them", icon: "alarm", run: () => Lumen.openMenu("reminder") },
+        { name: "Widgets", comment: "On the wallpaper", icon: "widgets", run: () => Lumen.openStudio("widgets") },
+        { name: "Projects", comment: "Open one in a terminal", icon: "folder_code", run: () => Lumen.openMenu("project") },
+        { name: "Game mode", comment: "No blur, animations or widgets", icon: "sports_esports", run: () => { Lumen.close(); Game.toggle() } },
+        { name: "Lock", comment: "Lock the screen", icon: "lock", run: () => { Lumen.close(); Lumen.exec("hyprlock") } },
+        { name: "Power", comment: "Sleep, restart, shut down", icon: "power_settings_new", run: () => Lumen.toggle("power") }
+    ]
+
+    function score(e, q) {
+        const n = (e.name || "").toLowerCase();
+        if (n.startsWith(q)) return 100 - n.length / 100;
+        if (n.split(/\s+/).some(w => w.startsWith(q))) return 80;
+        if (n.includes(q)) return 60;
+        const extra = ((e.genericName || "") + " " + (e.keywords || []).join(" ") + " " + (e.comment || "")).toLowerCase();
+        if (extra.includes(q)) return 30;
+        return 0;
+    }
+
+    // What's on screen. Answers can come after the words were typed (Relay takes a second or two): then nothing
+    // that's already there moves, and the highlight stays on its row.
+    property var results: []
+    property string resultsOf
+    onFoundChanged: {
+        const late = resultsOf === menu + " " + query, old = results, at = list.currentIndex, y = list.contentY;
+        const now = late && !menu ? Rules.settle(old, found) : found;
+        resultsOf = menu + " " + query; results = now;
+        if (!late) return;
+        list.highlightMoveDuration = 0;
+        list.currentIndex = menu && at === 0 ? Math.min(0, now.length - 1) : Rules.follow(old, at, now, menu || clip);
+        list.contentY = Math.max(0, Math.min(y, list.contentHeight - list.height));
+        list.highlightMoveDuration = 140;
+    }
+    // only a mouse that moves: rows also come and go under one that lies still
+    property point mouse: Qt.point(-1, -1)
+    function hover(area, i) {
+        const p = area.mapToItem(null, area.mouseX, area.mouseY), was = mouse;
+        if (Math.abs(p.x - was.x) < 1 && Math.abs(p.y - was.y) < 1) return;
+        mouse = Qt.point(p.x, p.y);
+        if (was.x >= 0 && i !== list.currentIndex) pick(i);
+    }
+    function pick(i) { Flows.want = null; list.currentIndex = i }
+
+    readonly property var found: {
+        if (menu) return menuResults;
+        const q = query.trim().toLowerCase();
+        if (calc) return [];
+        if (clip) {
+            const c = q.slice(1).trim();
+            return Clips.items.filter(t => t.toLowerCase().includes(c))
+                .map(t => ({ kind: "clip", data: { name: t.trim().replace(/\s+/g, " ").slice(0, 200), comment: "", icon: "content_paste", text: t } }));
+        }
+        if (emoji) {
+            const words = q.slice(1).split(/\s+/).filter(w => w);
+            return Clips.emojis.filter(e => words.every(w => e.k.includes(w))).slice(0, 60)
+                .map(e => ({ kind: "emoji", data: { name: e.k, comment: "", icon: "", text: e.e } }));
+        }
+        if (q.startsWith("/")) {
+            const c = q.slice(1);
+            return commands.filter(x => x.name.toLowerCase().includes(c)).map(x => ({ kind: "cmd", data: x }));
+        }
+        const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay);
+        let out, weak = [];
+        if (q === "") out = apps.slice().sort((a, b) => a.name.localeCompare(b.name));
+        else {
+            const hits = apps.map(e => ({ e, s: score(e, q) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+            out = hits.filter(x => x.s >= 60).map(x => x.e); weak = hits.filter(x => x.s < 60).map(x => x.e);
+        }
+        const app = e => ({ kind: "app", data: e });
+        // open windows come after apps with that name, before looser matches
+        const wins = q.length < 2 ? [] : Hyprland.toplevels.values
+            .filter(t => ((t.title || "") + " " + (t.wayland?.appId ?? "")).toLowerCase().includes(q)).slice(0, 8)
+            .map(t => ({ kind: "win", data: { name: t.title || t.wayland?.appId || "Window", comment: "Open on workspace " + (t.workspace?.name ?? "?"),
+                                              icon: DesktopEntries.heuristicLookup(t.wayland?.appId ?? "")?.icon ?? t.wayland?.appId ?? "", address: t.address } }));
+        const cmds = q === "" ? [] : commands.filter(x => x.name.toLowerCase().includes(q)).map(x => ({ kind: "cmd", data: x }));
+        const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
+        const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));
+        return [...out.slice(0, 50).map(app), ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
+    }
+
+    function launch(r, other) {   // other: Shift is down
+        if (!r || Lumen.panel !== "launcher") return;   // a second Enter while it closes does nothing
+        Flows.want = null;
+        if (r.kind === "cmd") { r.data.run(); return; }
+        if (r.kind === "reminder") return;
+        if (r.kind === "project") { Lumen.close(); Quickshell.execDetached(other ? ["xdg-open", r.data.path] : ["foot", "-D", r.data.path]); return }
+        if (r.kind === "win") { Lumen.closeThen("hl.dsp.focus({ window = \"address:0x" + r.data.address + "\" })"); return }
+        if (r.kind === "clip") { Quickshell.clipboardText = r.data.text; Lumen.close(); return }
+        if (r.kind === "emoji") {   // copied, and typed into the window you came from
+            Quickshell.clipboardText = r.data.text; Lumen.close();
+            Quickshell.execDetached(["sh", "-c", "sleep 0.25; exec wtype -- \"$1\"", "sh", r.data.text]);
+            return;
+        }
+        const e = r.data;
+        Lumen.close();
+        if (e.runInTerminal) Quickshell.execDetached(["foot", "-e"].concat(e.command));
+        else e.execute();
+    }
+
+    ColumnLayout {
+        anchors { fill: parent; margins: 14 }
+        spacing: 8
+
+        // search field
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 46
+            radius: 23
+            color: Theme.alpha(Theme.text, 0.07)
+            RowLayout {
+                anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
+                spacing: 10
+                Icon { name: root.menu ? root.menuLooks[root.menu][0] : root.calc ? "calculate" : root.clip ? "content_paste" : root.emoji ? "mood" : "search"; color: Theme.accent; size: 21 }
+                TextInput {
+                    id: input
+                    Layout.fillWidth: true
+                    color: Theme.text
+                    font.family: Theme.font; font.pixelSize: Theme.px(16)
+                    selectionColor: Theme.accent; selectedTextColor: Theme.accentFg
+                    clip: true
+                    focus: true
+                    Component.onCompleted: { text = Lumen.launcherStart; forceActiveFocus() }
+                    // Search in English even if the keyboard was left on Korean. Waits a moment so the box has focus first.
+                    Timer { interval: 60; running: true; onTriggered: Quickshell.execDetached(["fcitx5-remote", "-c"]) }
+                    onTextChanged: { Flows.want = null; root.query = text; list.currentIndex = 0 }
+                    Keys.onDownPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
+                    Keys.onUpPressed: root.pick(Math.max(list.currentIndex - 1, Math.min(0, list.count - 1)))
+                    Keys.onTabPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
+                    Keys.onPressed: e => {
+                        const r = root.results[list.currentIndex];
+                        if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ShiftModifier) && r?.kind === "clip") { Clips.forget(r.data.text); e.accepted = true }
+                        if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ShiftModifier) && r?.kind === "reminder") {
+                            Quickshell.execDetached([Lumen.home + "/.local/bin/lumen-do", "forget-reminder", r.data.unit]);
+                            root.reminders = root.reminders.filter(t => t.unit !== r.data.unit); e.accepted = true;
+                        }
+                    }
+                    Keys.onReturnPressed: e => {
+                        if (root.calc && root.calcResult !== "") { Quickshell.clipboardText = root.calcResult; Lumen.close() }
+                        else root.launch(root.results[list.currentIndex], e.modifiers & Qt.ShiftModifier);
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !input.text
+                        text: root.menu ? root.menuLooks[root.menu][1] : "Search apps…   = calculate   ; copied   : emoji   / commands"
+                        color: Theme.muted
+                        font: input.font
+                    }
+                }
+                Label {
+                    visible: root.calc
+                    text: root.calcResult !== "" ? "= " + root.calcResult : ""
+                    color: Theme.accent; font.pixelSize: Theme.px(18); font.weight: Font.DemiBold
+                }
+            }
+        }
+
+        Label {
+            id: hint
+            visible: root.calc || (list.count === 0 && (root.clip || root.emoji || root.menu !== ""))
+            text: root.menu === "task" ? "A day, a time or \"every week\" at the end is understood" : root.menu === "reminder" ? (root.query.trim() ? "Start with minutes or a time" : "How long, then what for") : root.menu ? "No match" : root.clip ? (Clips.items.length ? "No match" : "Nothing copied yet") : root.emoji ? "No match" : root.calcResult !== "" ? "Enter copies the answer" : "Type a sum, like =12*4.5"
+            color: Theme.muted; font.pixelSize: Theme.px(12)
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredHeight: 32
+        }
+
+        ListView {
+            id: list
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !root.calc
+            clip: true
+            model: root.results
+            spacing: 2
+            highlightMoveDuration: 140
+            highlight: Rectangle { radius: 14; color: Theme.alpha(Theme.accent, 0.18) }
+            delegate: Item {
+                id: row
+                required property var modelData
+                required property int index
+                width: ListView.view.width
+                height: 50
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                    spacing: 12
+                    Item {
+                        implicitWidth: 32; implicitHeight: 32
+                        Text { visible: row.modelData.kind === "emoji"; anchors.centerIn: parent; textFormat: Text.PlainText; font.pixelSize: Theme.px(24)
+                               text: row.modelData.kind === "emoji" ? row.modelData.data.text : "" }
+                        IconImage {
+                            anchors.fill: parent
+                            visible: row.modelData.kind === "app" || row.modelData.kind === "win"
+                            source: visible ? Quickshell.iconPath(row.modelData.data.icon, "application-x-executable") : ""
+                            asynchronous: true
+                        }
+                        Rectangle {
+                            anchors.fill: parent; radius: 10
+                            visible: row.modelData.kind === "cmd" || row.modelData.kind === "reminder" || row.modelData.kind === "clip" || row.modelData.kind === "project"
+                            color: Theme.alpha(Theme.accent, 0.2)
+                            Icon { anchors.centerIn: parent; name: row.modelData.data.icon ?? ""; color: Theme.accent; size: 19 }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Label { text: row.modelData.data.name; font.pixelSize: Theme.px(14); Layout.fillWidth: true
+                                font.weight: row.ListView.isCurrentItem ? Font.DemiBold : Font.Normal }
+                        Label {
+                            text: row.modelData.data.comment || row.modelData.data.genericName || ""
+                            visible: text !== ""; color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.fillWidth: true
+                        }
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: root.hover(this, row.index)
+                    onPositionChanged: root.hover(this, row.index)
+                    onClicked: root.launch(row.modelData)
+                }
+            }
+        }
+    }
+}

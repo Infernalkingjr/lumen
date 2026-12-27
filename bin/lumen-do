@@ -1,0 +1,189 @@
+#!/bin/bash
+# lumen-do: little actions behind the keybinds (the ones that need more than one command).
+#   webapp URL | record | ocr | screenshot [area|screen] | scale up|down | close-all | clipboard
+#   snap [fullscreen] | record [sound|mic|silent] [area] | qr | color | share clipboard|file|folder|receive
+#   remind MINUTES TEXT | reminders | forget-reminder UNIT
+#   running (what the shell shows) | idle (start hypridle if it's missing) | night on|off
+#   clip-line | picture FILE | projects | time | battery | audio-next | qconsole | kbd up|down
+set -u
+
+# Programs are only looked at, and stopped, if they belong to this desktop session.
+# Another one (a second login, a test desktop) can have its own with the same name.
+mine() {   # mine "NAME|NAME": lines of "id name", 15 letters of the name at most
+    local f p n v sig run way
+    for f in $(grep -HxE -- "$1" /proc/[0-9]*/comm 2>/dev/null); do
+        n=${f#*:}; p=${f#/proc/}; p=${p%%/*}; sig= run= way=
+        while IFS= read -r -d '' v; do
+            case $v in HYPRLAND_INSTANCE_SIGNATURE=*) sig=${v#*=} ;; XDG_RUNTIME_DIR=*) run=${v#*=} ;; WAYLAND_DISPLAY=*) way=${v#*=} ;; esac
+        done 2>/dev/null < "/proc/$p/environ"
+        if [ -n "$sig" ]; then [ "$sig" = "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && echo "$p $n"
+        elif [ -n "$run" ] && [ -n "$way" ]; then [ "$run|$way" = "${XDG_RUNTIME_DIR:-}|${WAYLAND_DISPLAY:-}" ] && echo "$p $n"; fi
+    done 2>/dev/null
+}
+stop() {   # stop SIGNAL NAME: fails if there was none
+    local p n any=1; while read -r p n; do [ -n "$p" ] && kill "-$1" "$p" && any=0; done <<<"$(mine "$2")"; return $any
+}
+notify() { notify-send -a Lumen "$@" 2>/dev/null; }
+dispatch() { hyprctl dispatch "$1" >/dev/null; }
+
+case "${1:-}" in
+browser)
+    # the browser picked in the system settings, or the first one there is
+    app=$(xdg-settings get default-web-browser 2>/dev/null)
+    if [ -n "$app" ] && command -v gtk-launch >/dev/null && gtk-launch "${app%.desktop}" >/dev/null 2>&1; then exit 0; fi
+    for b in firefox chromium brave; do command -v $b >/dev/null && exec setsid $b >/dev/null 2>&1; done
+    notify "No browser found" "Install one from the app store (Super+Alt+Space)" ;;
+
+welcome)
+    # once, at the first login
+    seen=~/.config/lumen/welcomed; [ -e "$seen" ] && exit 0
+    sleep 4
+    notify -t 60000 "Welcome to Lumen" "Super is the Command key on a Mac. Super+Space opens apps, Super+W closes a window, Super+K shows every shortcut." && touch "$seen" ;;
+
+webapp) exec setsid xdg-open "$2" >/dev/null 2>&1 ;;
+
+screenshot)
+    dir=~/Pictures/Screenshots; mkdir -p "$dir"
+    f="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
+    if [ "${2:-area}" = screen ]; then grim "$f"; else g=$(slurp) || exit 0; grim -g "$g" "$f"; fi
+    [ -f "$f" ] && wl-copy < "$f" && notify -i "$f" "Screenshot saved" "Copied, and saved in Pictures/Screenshots" ;;
+
+record)
+    if stop INT gpu-screen-reco; then
+        notify "Recording saved" "In Videos/Recordings"
+    else
+        dir=~/Videos/Recordings; mkdir -p "$dir"
+        if [ "${3:-}" = area ]; then g=$(slurp -f '%wx%h+%x+%y') || exit 0; what=(region -region "$g")
+        else what=("$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')"); fi
+        case "${2:-sound}" in mic) sound=(-a "default_output|default_input") ;; silent) sound=() ;; *) sound=(-a default_output) ;; esac
+        notify "Recording started" "Tap the red timer on the island, or press Alt+Print, to stop"
+        setsid gpu-screen-recorder $([ "$(uname -m)" = aarch64 ] && echo -encoder cpu) -w "${what[@]}" -f 60 "${sound[@]}" -o "$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4" >/dev/null 2>&1 &
+    fi ;;
+
+ocr)
+    g=$(slurp) || exit 0
+    text=$(grim -g "$g" - | tesseract stdin - -l eng 2>/dev/null)
+    if [ -n "$text" ]; then printf '%s' "$text" | wl-copy; notify "Text copied" "$(printf '%s' "$text" | head -c 120)"
+    else notify "No text found"; fi ;;
+
+running)
+    # one name a line, and for a recording how long it has been going
+    while read -r p n; do
+        case $n in "") ;; gpu-screen-reco) echo "recording $(ps -o etimes= -p "$p" | tr -d ' ')" ;; *) echo "$n" ;; esac
+    done <<<"$(mine 'hypridle|hyprsunset|hyprlock|gpu-screen-reco')"
+    echo end ;;
+
+idle) [ -n "$(mine hypridle)" ] || setsid -f hypridle >/dev/null 2>&1 ;;
+
+night)
+    if [ "${2:-}" = on ]; then [ -n "$(mine hyprsunset)" ] || setsid -f hyprsunset -t 4300 >/dev/null 2>&1
+    else stop TERM hyprsunset; fi ;;
+
+snap) if [ "${2:-}" = fullscreen ]; then exec "$0" screenshot screen; else exec "$0" screenshot area; fi ;;
+
+color) stop TERM hyprpicker || exec hyprpicker -a ;;
+
+qr)
+    g=$(slurp) || exit 0
+    text=$(grim -g "$g" - | zbarimg -q --raw -Sdisable -Sqrcode.enable - 2>/dev/null)
+    # what it says isn't shown: these can hold login codes
+    if [ -n "$text" ]; then printf '%s' "$text" | wl-copy --sensitive; notify "QR code copied"
+    else notify "No QR code found"; fi ;;
+
+remind)
+    [[ ${2:-} =~ ^[1-9][0-9]{0,5}$ ]] || exit 1
+    text=${3:-Reminder}; mkdir -p "${XDG_RUNTIME_DIR:?}/lumen-reminders"
+    unit=lumen-reminder-${2}m-$(date +%s); at=$(date -d "+$2 minutes" +%s)
+    jq -cn --arg unit "$unit" --arg label "$text" --argjson at "$at" --arg atTime "$(date -d "@$at" +%-H:%M)" \
+        '{unit: $unit, label: $label, at: $at, atTime: $atTime}' > "${XDG_RUNTIME_DIR:?}/lumen-reminders/$unit.json"
+    systemd-run --user --quiet --collect --on-active="${2}m" --timer-property=AccuracySec=1s --unit="$unit" \
+        sh -c 'notify-send -a Lumen -u critical -- "$1" "Reminder"; rm -f -- "${XDG_RUNTIME_DIR:?}/lumen-reminders/${2:?}.json"' sh "$text" "$unit" \
+        && notify "Reminder set for $(date -d "@$at" +%-H:%M)" "$text" ;;
+
+reminders)
+    cat "${XDG_RUNTIME_DIR:?}"/lumen-reminders/*.json 2>/dev/null | jq -sc --argjson now "$(date +%s)" '{reminders: (map(select(.at > $now)) | sort_by(.at))}' ;;
+
+forget-reminder)
+    [[ ${2:-} =~ ^lumen-reminder-[0-9]+m-[0-9]+$ ]] || exit 1
+    systemctl --user stop "$2.timer"; rm -f -- "${XDG_RUNTIME_DIR:?}/lumen-reminders/${2:?}.json" ;;
+
+scale)
+    read -r name scale < <(hyprctl monitors -j | jq -r '.[] | select(.focused) | "\(.name) \(.scale)"')
+    steps=(1 1.25 1.5 1.666667 2)
+    i=0; for s in "${!steps[@]}"; do awk "BEGIN{exit !(${steps[$s]} <= $scale + 0.01)}" && i=$s; done
+    [ "${2:-up}" = up ] && i=$(( i < ${#steps[@]} - 1 ? i + 1 : i )) || i=$(( i > 0 ? i - 1 : 0 ))
+    hyprctl eval "hl.monitor({ output = \"$name\", mode = \"preferred\", position = \"auto\", scale = ${steps[$i]} })" >/dev/null
+    notify "Display scale" "${steps[$i]}x" ;;
+
+close-all)
+    for a in $(hyprctl clients -j | jq -r '.[] | select(.workspace.id > 0) | .address'); do
+        dispatch "hl.dsp.window.close({ window = \"address:$a\" })"
+    done ;;
+
+clipboard)
+    sel=$(cliphist list | fuzzel --dmenu --prompt "Clipboard  " --width 60) || exit 0
+    printf '%s' "$sel" | cliphist decode | wl-copy ;;
+
+clip-line)
+    # wl-paste --watch runs this for every copy: print it as one line of JSON for the shell
+    [ "${CLIPBOARD_STATE:-}" = data ] || exit 0
+    wl-paste --list-types 2>/dev/null | grep -qx 'x-kde-passwordManagerHint' && exit 0
+    head -c 20000 | jq -Rsc . ;;
+
+picture)
+    # is this an image the shell can safely open? a real file, 8 MB at most (svg 256 KB), 24 megapixels at most
+    [ -f "$2" ] && [ -r "$2" ] || exit 1
+    max=8388608; case "${2,,}" in *.svg) max=262144 ;; esac
+    [ "$(stat -Lc %s -- "$2")" -le $max ] || exit 1
+    what=$(file -bL -- "$2")
+    case "$what" in
+    *SVG*) case "${2,,}" in *.svg) exit 0 ;; *) exit 1 ;; esac ;;
+    PNG*|JPEG*|*Web/P*) ;;
+    *) exit 1 ;;
+    esac
+    # the last "W x H" is the picture's size (JPEG lists its density first)
+    size=$(grep -oE '[0-9]+ ?x ?[0-9]+' <<<"$what" | tail -1 | tr -d ' ')
+    [ -n "$size" ] && [ $(( ${size%x*} * ${size#*x} )) -le 24000000 ] ;;
+
+projects)
+    # the folders in ~/Projects and ~/Work as JSON, newest first. A commit counts as a change.
+    dirs=(); for d in ~/Projects ~/Work; do [ -d "$d" ] && dirs+=("$d"); done
+    [ ${#dirs[@]} -gt 0 ] || { echo '[]'; exit; }
+    mapfile -d '' -t all < <(find -H "${dirs[@]}" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0)
+    [ ${#all[@]} -gt 0 ] || { echo '[]'; exit; }
+    stat --printf '%Y\t%n\0' -- "${all[@]}" "${all[@]/%//.git/index}" "${all[@]/%//.git/HEAD}" 2>/dev/null | jq -Rsc '
+        split("\u0000") | map(select(. != "") | index("\t") as $t | { changed: (.[:$t] | tonumber), path: (.[$t + 1:] | sub("/\\.git/(index|HEAD)$"; "")) })
+        | group_by(.path) | map(max_by(.changed) | (.path | split("/")) as $p | { name: $p[-1], path, in: $p[-2], changed }) | sort_by(-.changed)' ;;
+
+time)
+    notify "$(date +%H:%M)" "$(date '+%A, %-d %B %Y')" ;;
+
+battery)
+    bat=$(upower -e | grep -m1 BAT) || { notify "No battery"; exit 0; }
+    info=$(upower -i "$bat")
+    pct=$(awk '/percentage/ {print $2}' <<<"$info")
+    state=$(awk '/state/ {print $2}' <<<"$info")
+    left=$(awk -F': *' '/time to (empty|full)/ {print $2}' <<<"$info")
+    notify "Battery $pct" "${state^}${left:+ · $left left}" ;;
+
+audio-next)
+    cur=$(pactl get-default-sink)
+    mapfile -t sinks < <(pactl list short sinks | awk '{print $2}')
+    for i in "${!sinks[@]}"; do [ "${sinks[$i]}" = "$cur" ] && next=${sinks[$(( (i + 1) % ${#sinks[@]} ))]}; done
+    [ -n "${next:-}" ] && pactl set-default-sink "$next" && \
+        notify "Audio output" "$(pactl list sinks | awk -v s="$next" '/Name:/ {n=$2} /Description:/ && n==s {sub(/.*Description: /,""); print; exit}')" ;;
+
+qconsole)
+    # Super+` : a drop-down terminal on its own special workspace
+    dispatch 'hl.dsp.workspace.toggle_special("qconsole")'
+    if ! hyprctl clients -j | jq -e '.[] | select(.workspace.name == "special:qconsole")' >/dev/null; then
+        setsid foot -a lumen.qconsole >/dev/null 2>&1 &
+    fi ;;
+
+kbd)
+    dev=$(brightnessctl -l -m | awk -F, '/kbd_backlight/ {print $1; exit}')
+    [ -n "$dev" ] && brightnessctl -d "$dev" set "$([ "${2:-up}" = up ] && echo +1 || echo 1-)" >/dev/null ;;
+
+*)
+    sed -n '2,7p' "$0"; exit 1 ;;
+esac
