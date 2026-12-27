@@ -1,44 +1,212 @@
-# Lumen
+###### _<div align="right"><a id="top"></a><sub>// Lumen</sub></div>_
 
-A desktop shell for Hyprland on Arch Linux, made with Quickshell. One island at the top of the screen holds the clock, workspaces, notifications, quick settings, app launcher, themes and wallpapers.
+![Lumen](assets/banner.webp)
 
-It works on Omarchy 4, where it takes the place of Omarchy's shell, and on plain Arch, including Macs with Asahi. MacBooks with a camera notch get an island that goes around it.
+<div align="center">
 
-## Install
+[![Version](https://img.shields.io/github/v/release/Infernalkingjr/lumen?style=for-the-badge&label=version&labelColor=1a1b26&color=7aa2f7)](https://github.com/Infernalkingjr/lumen/releases/latest)
+![Arch Linux](https://img.shields.io/badge/arch_linux-1a1b26?style=for-the-badge&logo=archlinux&logoColor=7aa2f7)
+![Hyprland](https://img.shields.io/badge/hyprland-1a1b26?style=for-the-badge&logo=hyprland&logoColor=7dcfff)
+![Quickshell](https://img.shields.io/badge/quickshell-1a1b26?style=for-the-badge&logo=qt&logoColor=9ece6a)
 
-```
+<br>
+
+<a href="#installation"><kbd> <br> Installation <br> </kbd></a>&ensp;&ensp;
+<a href="#updating"><kbd> <br> Updating <br> </kbd></a>&ensp;&ensp;
+<a href="#login-screen"><kbd> <br> Login screen <br> </kbd></a>&ensp;&ensp;
+<a href="#themes"><kbd> <br> Themes <br> </kbd></a>&ensp;&ensp;
+<a href="#styles"><kbd> <br> Styles <br> </kbd></a>&ensp;&ensp;
+<a href="#keybindings"><kbd> <br> Keybindings <br> </kbd></a>&ensp;&ensp;
+<a href="#removing"><kbd> <br> Removing <br> </kbd></a>
+
+</div><br>
+
+One island at the top of the screen holds the clock, workspaces, notifications, quick settings, app launcher, themes and wallpapers. It grows into whatever you open and shrinks back when you're done.
+
+<div align="center"><img src="assets/island.gif" width="800" alt="The island opening the control centre, launcher, themes and power menu"/></div>
+
+<br>
+
+<a id="installation"></a>
+<img src="assets/head-installation.svg" width="450" alt="Installation"/>
+
+---
+
+Lumen runs on [Arch Linux](https://archlinux.org), also on a Mac with [Asahi](https://asahi-alarm.org), and on [Omarchy](https://omarchy.org) 4.
+
+| On | What the installer does |
+|---|---|
+| **Omarchy** | Puts Lumen in place of Omarchy's bar, menus, notifications and lock screen. Updates, apps and your own settings stay Omarchy's. |
+| **Arch** | Sets up Hyprland, Lumen and a login screen next to the desktop you have. |
+
+```shell
 curl -fLO https://github.com/Infernalkingjr/lumen/releases/latest/download/install-lumen.sh
 bash install-lumen.sh
 ```
 
-On plain Arch this also sets up Hyprland and a login screen. It says what it will do before it starts.
+> [!NOTE]
+> It says what it's going to do and asks before it starts. It keeps a copy of the settings it replaces.
 
-## Update
+> [!IMPORTANT]
+> On plain Arch it also updates your system and changes your login screen. Plug in the charger, it takes a while.
 
-Studio → Settings → System → Update. Or:
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 
-```
+<a id="updating"></a>
+<img src="assets/head-updating.svg" width="450" alt="Updating"/>
+
+---
+
+Open **Studio → Settings → System** and press **Update**. Lumen looks for a new version once a day and installs nothing until you do.
+
+If your version has no Update button yet:
+
+```shell
 curl -fLO https://github.com/Infernalkingjr/lumen/releases/latest/download/update-lumen.sh
 bash update-lumen.sh
 ```
 
-Your theme, wallpapers, widgets and settings stay. If the new version doesn't start, the old one comes back.
+> [!TIP]
+> Your theme, wallpapers, widgets and settings stay. If the new version doesn't start, the old one comes back by itself.
 
-## Remove
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 
+<a id="login-screen"></a>
+<img src="assets/head-login-screen.svg" width="450" alt="Login screen"/>
+
+---
+
+A login screen for SDDM that uses your Lumen wallpaper and colours. The look comes from [Pixie SDDM](https://github.com/xCaptaiN09/pixie-sddm).
+
+<div align="center"><table><tr><td><img src="assets/login-clock.webp" alt="The clock"/></td><td><img src="assets/login-card.webp" alt="The password card"/></td></tr></table></div>
+
+```shell
+curl -fLO https://github.com/Infernalkingjr/lumen/releases/download/login/install-login.sh
+bash install-login.sh
 ```
+
+It asks for a picture of you, or takes one with `--picture FILE`. Run it again after changing your wallpaper or theme, because a login screen can't look into your home folder.
+
+> [!CAUTION]
+> If the login screen ever stays black, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F3</kbd>, log in there, and run `bash install-login.sh --undo`. The one from before comes back.
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="themes"></a>
+<img src="assets/head-themes.svg" width="450" alt="Themes"/>
+
+---
+
+A theme colours the island, window borders, terminal, lock screen, mouse cursor, Chromium and GTK apps at once. **Material You** makes one out of your wallpaper, light or dark.
+
+<div align="center">
+  <table><tr><td align="center">
+
+[![Catppuccin Latte](assets/chip-catppuccin-latte.svg)](themes/catppuccin-latte.json)
+[![Catppuccin Mocha](assets/chip-catppuccin-mocha.svg)](themes/catppuccin-mocha.json)
+[![Everforest](assets/chip-everforest.svg)](themes/everforest.json)
+[![Gruvbox](assets/chip-gruvbox.svg)](themes/gruvbox.json)
+[![Kanagawa](assets/chip-kanagawa.svg)](themes/kanagawa.json)
+[![Mono](assets/chip-mono.svg)](themes/mono.json)
+[![Nord](assets/chip-nord.svg)](themes/nord.json)
+[![Rosé Pine](assets/chip-rose-pine.svg)](themes/rose-pine.json)
+[![Tokyo Night](assets/chip-tokyo-night.svg)](themes/tokyo-night.json)
+
+  </td></tr></table>
+</div>
+
+<div align="center"><table>
+<tr><td align="center">Tokyo Night</td><td align="center">Catppuccin Mocha</td></tr>
+<tr><td><img src="assets/theme-tokyo-night.webp"/></td><td><img src="assets/theme-catppuccin-mocha.webp"/></td></tr>
+<tr><td align="center">Gruvbox</td><td align="center">Nord</td></tr>
+<tr><td><img src="assets/theme-gruvbox.webp"/></td><td><img src="assets/theme-nord.webp"/></td></tr>
+<tr><td align="center">Rosé Pine</td><td align="center">Everforest</td></tr>
+<tr><td><img src="assets/theme-rose-pine.webp"/></td><td><img src="assets/theme-everforest.webp"/></td></tr>
+</table></div>
+
+> [!TIP]
+> To make your own, copy one of the files above into `~/.config/lumen/themes`, change the colours, and pick it in Studio.
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="styles"></a>
+<img src="assets/head-styles.svg" width="450" alt="Styles"/>
+
+---
+
+<div align="center"><table>
+<tr><td align="center">Theme select</td><td align="center">Wallpaper select</td></tr>
+<tr><td><img src="assets/themes.webp"/></td><td><img src="assets/walls.webp"/></td></tr>
+<tr><td align="center">Widgets, in five looks</td><td align="center">Settings</td></tr>
+<tr><td><img src="assets/widgets.webp"/></td><td><img src="assets/settings.webp"/></td></tr>
+<tr><td align="center">Launcher</td><td align="center">Emoji</td></tr>
+<tr><td><img src="assets/launcher.webp"/></td><td><img src="assets/emoji.webp"/></td></tr>
+<tr><td align="center">Power menu</td><td align="center">Notifications</td></tr>
+<tr><td><img src="assets/power.webp"/></td><td><img src="assets/notif.webp"/></td></tr>
+</table></div>
+
+Wallpapers can be pictures, GIFs, videos or live ones that are drawn as you watch. Four live ones come with it: aurora, nebula, lava and sunset.
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="macbooks"></a>
+<img src="assets/head-macbooks.svg" width="450" alt="MacBooks"/>
+
+---
+
+On a MacBook with a camera notch, the island goes around it and everything it opens starts below.
+
+<div align="center"><img src="assets/notch.webp" width="800" alt="The island on both sides of a camera notch"/><br><sub>The notch is drawn in, a screenshot doesn't have one.</sub></div>
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="keybindings"></a>
+<img src="assets/head-keybindings.svg" width="450" alt="Keybindings"/>
+
+---
+
+<div align="center">
+
+| Keys | What |
+|:---|:---|
+| <kbd>Super</kbd> + <kbd>Space</kbd> | Apps |
+| <kbd>Super</kbd> + <kbd>E</kbd> | Every workspace |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>A</kbd> | Control centre |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>T</kbd> | Themes |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>W</kbd> | Wallpapers |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Clipboard history |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>E</kbd> | Emoji |
+| <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Hide or show the island |
+| <kbd>Super</kbd> + <kbd>Escape</kbd> | Power menu |
+| <kbd>Super</kbd> + <kbd>K</kbd> | Every shortcut |
+
+</div>
+
+On a Mac, <kbd>Super</kbd> is the Command key.
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
+
+<a id="removing"></a>
+<img src="assets/head-removing.svg" width="450" alt="Removing"/>
+
+---
+
+```shell
 bash install-lumen.sh --undo
 ```
 
-## Keys
+Your old desktop settings come back. The programs it installed stay, they do no harm.
 
-| Key | What |
-|---|---|
-| Super+Space | Apps |
-| Super+Ctrl+A | Control centre |
-| Super+Ctrl+T | Themes |
-| Super+Ctrl+W | Wallpapers |
-| Super+Escape | Power menu |
-| Super+K | Every shortcut |
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 
-This repository is made from the project it's developed in, one commit per version.
+<a id="credits"></a>
+<img src="assets/head-credits.svg" width="450" alt="Credits"/>
+
+---
+
+- [Quickshell](https://quickshell.org) and [Hyprland](https://hypr.land), which it's built on
+- [Pixie SDDM](https://github.com/xCaptaiN09/pixie-sddm) by xCaptaiN09 (MIT), for the look of the login screen
+- [HyDE](https://github.com/HyDE-Project/HyDE), for the layout of this page
+- [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (OFL), [Inter](https://rsms.me/inter/) (OFL) and [Lucide](https://lucide.dev) (ISC)
+
+<div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>

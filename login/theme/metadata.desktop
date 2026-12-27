@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=Lumen Login
+Description=Login screen for Lumen, after Pixie SDDM by xCaptaiN09
+Author=Infernalkingjr
+License=MIT
+Type=sddm-theme
+Version=1.0
+Theme-Id=lumen-login
+Theme-API=2.0
+QtVersion=6
+MainScript=Main.qml
+ConfigFile=theme.conf
