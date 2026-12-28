@@ -114,7 +114,7 @@ ColumnLayout {
                     id: src
                     required property var modelData
                     readonly property bool sel: root.source === modelData.id
-                    width: srow.implicitWidth + 22; height: 32; radius: 16
+                    width: srow.implicitWidth + 22; height: 32; radius: Theme.r(16)
                     color: sel ? Theme.accent : sm.containsMouse ? Theme.alpha(Theme.text, 0.12) : Theme.alpha(Theme.text, 0.06)
                     Behavior on color { ColorAnimation { duration: Theme.anim } }
                     RowLayout {
@@ -131,7 +131,7 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: 40; radius: 20
+        implicitHeight: 40; radius: Theme.r(20)
         color: Theme.alpha(Theme.text, 0.07)
         RowLayout {
             anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
@@ -168,14 +168,14 @@ ColumnLayout {
             readonly property bool installed: modelData.installed === true
             width: ListView.view.width
             height: 58
-            radius: 14
+            radius: Theme.r(14)
             color: rm.containsMouse ? Theme.alpha(Theme.text, 0.07) : Theme.alpha(Theme.text, 0.035)
             MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true }
             RowLayout {
                 anchors { fill: parent; leftMargin: 14; rightMargin: 10 }
                 spacing: 12
                 Rectangle {
-                    implicitWidth: 36; implicitHeight: 36; radius: 11
+                    implicitWidth: 36; implicitHeight: 36; radius: Theme.r(11)
                     color: Theme.alpha(row.modelData.source === "flathub" ? Theme.blue : row.modelData.source === "aur" ? Theme.yellow : Theme.accent, 0.2)
                     Label {
                         anchors.centerIn: parent

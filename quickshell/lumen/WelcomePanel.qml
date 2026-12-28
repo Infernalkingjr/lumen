@@ -25,7 +25,7 @@ Item {
         property alias title: a.text
         property alias about: b.text
         Layout.fillWidth: true; spacing: 14
-        Rectangle { implicitWidth: 40; implicitHeight: 40; radius: 14; color: Theme.alpha(Theme.accent, 0.18); Icon { id: ic; anchors.centerIn: parent; color: Theme.accent; size: 21 } }
+        Rectangle { implicitWidth: 40; implicitHeight: 40; radius: Theme.r(14); color: Theme.alpha(Theme.accent, 0.18); Icon { id: ic; anchors.centerIn: parent; color: Theme.accent; size: 21 } }
         ColumnLayout {
             spacing: 1; Layout.fillWidth: true
             Label { id: a; font.pixelSize: Theme.px(14); font.weight: Font.DemiBold; Layout.fillWidth: true }
@@ -95,7 +95,7 @@ Item {
                             model: ["Super", ...k.modelData[0].split("+")]
                             Rectangle {
                                 required property string modelData
-                                width: Math.max(28, cap.implicitWidth + 14); height: 26; radius: 8
+                                width: Math.max(28, cap.implicitWidth + 14); height: 26; radius: Theme.r(8)
                                 color: Theme.surface2; border.width: 1; border.color: Theme.alpha(Theme.text, 0.12)
                                 Label { id: cap; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold }
                             }
@@ -116,13 +116,13 @@ Item {
                     id: th
                     required property var modelData
                     readonly property bool sel: Lumen.themeId === modelData.id
-                    Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 44; radius: 14
+                    Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 44; radius: Theme.r(14)
                     color: modelData.bg
                     border.width: sel ? 2 : 1; border.color: sel ? modelData.accent : Theme.alpha(Theme.text, 0.15)
                     RowLayout {
                         anchors { fill: parent; leftMargin: 12; rightMargin: 10 }
                         spacing: 8
-                        Rectangle { implicitWidth: 12; implicitHeight: 12; radius: 6; color: th.modelData.accent }
+                        Rectangle { implicitWidth: 12; implicitHeight: 12; radius: Theme.r(6); color: th.modelData.accent }
                         Label { text: th.modelData.name; color: th.modelData.text; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold; Layout.fillWidth: true }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Lumen.setTheme(th.modelData.id) }

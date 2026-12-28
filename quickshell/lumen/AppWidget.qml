@@ -18,7 +18,7 @@ ColumnLayout {
         Layout.fillWidth: true; implicitHeight: 130; radius: 14; color: Theme.alpha(Theme.text, 0.05)
         Image { anchors.fill: parent; source: Apps.pic(w.d.image); fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 576 }
     }
-    Label { visible: text !== ""; text: w.d.value; font.family: "Inter Display"; font.pixelSize: 30; font.weight: Font.Bold; Layout.fillWidth: true }
+    Label { visible: text !== ""; text: w.d.value; font.family: Theme.big; font.pixelSize: Theme.bigPx(30); font.weight: Font.Bold; Layout.fillWidth: true }
     Label { visible: text !== ""; text: w.d.text; color: Theme.subtext; font.pixelSize: 12; wrapMode: Text.Wrap; maximumLineCount: 6; Layout.fillWidth: true }
     Rectangle {
         visible: w.d.progress >= 0

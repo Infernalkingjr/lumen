@@ -53,7 +53,7 @@ Item {
             readonly property bool lit: ov.dropOn ? ov.dropOn === wsId : ov.picked === wsId
             x: ov.tileX(wsId); y: ov.tileY(wsId)
             width: ov.tileW; height: ov.tileH
-            radius: 14
+            radius: Theme.r(14)
             color: Theme.alpha(Theme.text, tm.containsMouse || lit ? 0.1 : 0.05)
             border.width: lit ? 2 : 1
             border.color: lit ? Theme.accent : Theme.alpha(Theme.text, 0.08)
@@ -84,12 +84,12 @@ Item {
 
             ClippingRectangle {
                 anchors.fill: parent
-                radius: 7
+                radius: Theme.r(7)
                 color: Theme.surface2
                 ScreencopyView { id: shot; anchors.fill: parent; captureSource: w.modelData.wayland; live: true }
                 Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.text, 0.14); visible: hov.hovered }
             }
-            Rectangle { anchors.fill: parent; radius: 7; color: "transparent"; border.width: 1
+            Rectangle { anchors.fill: parent; radius: Theme.r(7); color: "transparent"; border.width: 1
                         border.color: hov.hovered || drag.active ? Theme.accent : Theme.alpha(Theme.text, 0.14) }
             IconImage {
                 anchors.centerIn: parent

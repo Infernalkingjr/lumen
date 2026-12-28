@@ -13,7 +13,7 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
     Rectangle {
-        anchors.fill: parent; radius: height / 2
+        anchors.fill: parent; radius: Theme.r(height / 2)
         color: root.containsMouse ? Theme.alpha(Theme.text, 0.1) : "transparent"
     }
     IconImage {

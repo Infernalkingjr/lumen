@@ -47,7 +47,7 @@ ColumnLayout {
             width: grid.cellWidth; height: grid.cellHeight
             ClippingRectangle {
                 anchors { fill: parent; margins: 5 }
-                radius: 14
+                radius: Theme.r(14)
                 color: Theme.surface2
                 scale: ma.pressed ? 0.96 : ma.containsMouse ? 1.03 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic } }
@@ -62,7 +62,7 @@ ColumnLayout {
                     onStatusChanged: if (status === Image.Error) source = "file://" + cell.filePath
                 }
                 Rectangle {
-                    anchors.fill: parent; radius: 14
+                    anchors.fill: parent; radius: Theme.r(14)
                     color: "transparent"
                     border.width: cell.sel ? 3 : 0
                     border.color: Theme.accent
@@ -72,7 +72,7 @@ ColumnLayout {
                     readonly property string kind: Lumen.wallKind(cell.filePath)
                     visible: kind !== "image"
                     anchors { left: parent.left; bottom: parent.bottom; margins: 8 }
-                    width: badge.implicitWidth + 14; height: 22; radius: 11
+                    width: badge.implicitWidth + 14; height: 22; radius: Theme.r(11)
                     color: Theme.alpha(Theme.bg, 0.75)
                     Row {
                         id: badge; anchors.centerIn: parent; spacing: 3
@@ -91,7 +91,7 @@ ColumnLayout {
                 Rectangle {
                     visible: cell.sel
                     anchors { right: parent.right; top: parent.top; margins: 8 }
-                    width: 24; height: 24; radius: 12; color: Theme.accent
+                    width: 24; height: 24; radius: Theme.r(12); color: Theme.accent
                     Icon { anchors.centerIn: parent; name: "check"; size: 16; color: Theme.accentFg }
                 }
                 MouseArea {
@@ -106,7 +106,7 @@ ColumnLayout {
                 Rectangle {
                     id: confirm
                     visible: false
-                    anchors.fill: parent; radius: 14
+                    anchors.fill: parent; radius: Theme.r(14)
                     color: Theme.alpha(Theme.bg, 0.88)
                     ColumnLayout {
                         anchors.centerIn: parent

@@ -32,7 +32,7 @@ Item {
                 T { text: Qt.formatDate(Events.now, "ddd"); font.pixelSize: 25; font.weight: Font.Bold }
                 T { text: Qt.formatDate(Events.now, "MMM"); font.pixelSize: 25; font.weight: Font.Bold; color: look.dim }
             }
-            T { anchors.horizontalCenter: parent.horizontalCenter; y: 30; text: Qt.formatDate(Events.now, "d"); font.family: "Inter Display"; font.pixelSize: 82; font.weight: Font.Bold; font.letterSpacing: -2 }
+            T { anchors.horizontalCenter: parent.horizontalCenter; y: 30; text: Qt.formatDate(Events.now, "d"); font.family: Theme.big; font.pixelSize: Theme.bigPx(82); font.weight: Font.Bold; font.letterSpacing: -2 }
             T { x: 14; width: parent.width - 28; y: 126; horizontalAlignment: Text.AlignHCenter; text: next ? next.title : Events.failed ? "No calendar" : Events.ready ? "Nothing on" : ""; font.pixelSize: 12 }
             T { x: 14; width: parent.width - 28; y: 143; horizontalAlignment: Text.AlignHCenter; visible: next !== null; text: next ? Events.when(next) : ""; font.pixelSize: 11; font.weight: Font.Medium; color: look.dim }
         }
@@ -89,7 +89,7 @@ Item {
                 T { anchors.right: parent.right; text: Stats.memText; font.pixelSize: 17 }
                 T { anchors.right: parent.right; text: Stats.tempText; font.pixelSize: 17; color: Stats.temp >= 85 ? Theme.red : look.dim }
             }
-            T { x: 13; y: 92; text: Stats.cpuText; font.family: "Inter Display"; font.pixelSize: 54; font.weight: Font.Medium; font.letterSpacing: -1; font.features: { "tnum": 1 } }
+            T { x: 13; y: 92; text: Stats.cpuText; font.family: Theme.big; font.pixelSize: Theme.bigPx(54); font.weight: Font.Medium; font.letterSpacing: -1; font.features: { "tnum": 1 } }
         }
     }
     Component {
@@ -99,7 +99,7 @@ Item {
             WeatherNote { x: 14; y: 42; width: parent.width - 28; color: look.ink }
             AddBox { visible: !Weather.town; x: 14; y: 126; width: parent.width - 28; ink: look.ink; hint: "Which town?"; onAdd: t => Desktop.setTown(t); onTyping: on => look.typing(on) }
             Icon { visible: !Weather.town; x: 14; y: 48; name: "partly_cloudy_day"; size: 52; color: look.dim }
-            T { visible: Weather.ready; x: 13; y: 32; text: Weather.temp; font.family: "Inter Display"; font.pixelSize: 50; font.weight: Font.Medium }
+            T { visible: Weather.ready; x: 13; y: 32; text: Weather.temp; font.family: Theme.big; font.pixelSize: Theme.bigPx(50); font.weight: Font.Medium }
             Icon { visible: Weather.ready; x: 13; y: 98; name: Weather.icon(Weather.now?.sky ?? "", Weather.night); size: 22; filled: true; color: look.ink }
             T { visible: Weather.ready; x: 14; y: 124; width: parent.width - 28; text: Weather.sky; color: look.dim }
             T { visible: Weather.ready; x: 14; y: 142; text: Weather.deg(Weather.days[0]?.high ?? 0) + "  " + Weather.deg(Weather.days[0]?.low ?? 0); color: look.dim }
@@ -130,7 +130,7 @@ Item {
             T { visible: c.news; x: 14; y: 143; width: parent.width - 28; color: look.dim; font.pixelSize: 11; text: c.first?.sub ?? c.f.button }
             Row {
                 visible: !c.news; x: 13; y: 44; spacing: 6
-                T { id: n; text: c.f.big; font.family: "Inter Display"; font.pixelSize: c.f.big.length > 3 ? 44 : 60; font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
+                T { id: n; text: c.f.big; font.family: Theme.big; font.pixelSize: Theme.bigPx(c.f.big.length > 3 ? 44 : 60); font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
                 T { anchors.baseline: n.baseline; text: c.f.label; color: look.dim }
             }
             T { visible: !c.news; x: 14; y: 124; width: parent.width - 28; text: c.first?.title ?? (look.wid === "mail" && Feeds.hidden ? Feeds.hidden + " hidden" : c.f.note); font.pixelSize: 12 }
@@ -148,7 +148,7 @@ Item {
                 Icon { anchors.centerIn: parent; name: "notifications_active"; filled: true; size: 21; color: Theme.accentFg }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Phone.ring() }
             }
-            T { x: 13; y: 86; text: Phone.levelText; font.family: "Inter Display"; font.pixelSize: 44; font.weight: Font.Medium; font.letterSpacing: -1 }
+            T { x: 13; y: 86; text: Phone.levelText; font.family: Theme.big; font.pixelSize: Theme.bigPx(44); font.weight: Font.Medium; font.letterSpacing: -1 }
             T { x: 14; y: 141; width: parent.width - 28; text: Phone.seen; color: look.dim; font.pixelSize: 11 }
         }
     }
@@ -161,7 +161,7 @@ Item {
             T { anchors.right: parent.right; anchors.rightMargin: 14; y: 14; text: Smp.stateText; color: look.dim; font.pixelSize: 12 }
             Row {
                 x: 13; y: 44; spacing: 6; opacity: Smp.old ? 0.6 : 1
-                T { id: n; text: Smp.count; font.family: "Inter Display"; font.pixelSize: 60; font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
+                T { id: n; text: Smp.count; font.family: Theme.big; font.pixelSize: Theme.bigPx(60); font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
                 T { anchors.baseline: n.baseline; text: Smp.up ? "on" : ""; color: look.dim }
             }
             T { x: 14; y: 124; width: parent.width - 28; text: Smp.names(3) || Smp.title; font.pixelSize: 12 }
@@ -176,7 +176,7 @@ Item {
             Icon { anchors.right: parent.right; anchors.rightMargin: 13; y: 13; name: Calls.connected ? "smartphone" : "mobile_off"; size: 20; color: Calls.connected ? look.ink : look.dim }
             Row {
                 x: 13; y: 44; spacing: 6
-                T { id: n; text: Calls.countText; font.family: "Inter Display"; font.pixelSize: 60; font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
+                T { id: n; text: Calls.countText; font.family: Theme.big; font.pixelSize: Theme.bigPx(60); font.weight: Font.Medium; font.letterSpacing: -1; elide: Text.ElideNone }
                 T { anchors.baseline: n.baseline; text: "missed"; color: look.dim }
             }
             T { x: 14; y: 124; width: parent.width - 28; font.pixelSize: 12

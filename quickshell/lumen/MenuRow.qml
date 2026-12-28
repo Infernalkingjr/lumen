@@ -6,7 +6,7 @@ Rectangle {
     property string icon
     property string text
     signal picked()
-    width: parent?.width ?? 0; height: 32; radius: 10
+    width: parent?.width ?? 0; height: 32; radius: Theme.r(10)
     color: hover.hovered ? Theme.alpha(Theme.text, 0.08) : "transparent"
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: it.picked() }

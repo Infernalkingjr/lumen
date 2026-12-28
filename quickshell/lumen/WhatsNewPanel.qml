@@ -32,7 +32,7 @@ Item {
         Rectangle {
             visible: Updates.loginAble
             Layout.fillWidth: true
-            implicitHeight: login.implicitHeight + 24; radius: 16
+            implicitHeight: login.implicitHeight + 24; radius: Theme.r(16)
             color: Theme.surface
             border.width: 1; border.color: Theme.alpha(Theme.text, 0.08)
             RowLayout {

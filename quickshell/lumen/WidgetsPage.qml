@@ -23,7 +23,7 @@ Flickable {
                 required property var modelData
                 readonly property bool on: ls.look === modelData.id
                 Layout.fillWidth: true; Layout.preferredWidth: 1
-                implicitHeight: 28; radius: 14
+                implicitHeight: 28; radius: Theme.r(14)
                 color: on ? Theme.accent : Theme.alpha(Theme.text, hov.hovered ? 0.12 : 0.06)
                 Label { anchors.centerIn: parent; text: chip.modelData.name; font.pixelSize: Theme.px(11); font.weight: Font.Medium; color: chip.on ? Theme.accentFg : Theme.text }
                 HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
@@ -43,7 +43,7 @@ Flickable {
         property string look: ""         // set for widgets that have looks
         signal picked(string id)
         implicitHeight: look ? 100 : 58
-        radius: 16
+        radius: Theme.r(16)
         color: Theme.surface
         border.width: 1; border.color: Theme.alpha(Theme.text, 0.08)
         Looks { visible: line.look !== ""; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 } look: line.look; onPicked: id => line.picked(id); opacity: line.on ? 1 : 0.5 }
@@ -109,7 +109,7 @@ Flickable {
                     id: o
                     required property var modelData
                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.maximumWidth: 999
-                    implicitHeight: 36; radius: 12; color: Theme.alpha(Theme.text, oh.hovered ? 0.1 : 0.05)
+                    implicitHeight: 36; radius: Theme.r(12); color: Theme.alpha(Theme.text, oh.hovered ? 0.1 : 0.05)
                     RowLayout {
                         anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
                         spacing: 10
@@ -176,7 +176,7 @@ Flickable {
                     id: k
                     required property var modelData
                     readonly property bool picked: Calls.has(modelData.id)
-                    width: kr.implicitWidth + 24; height: 34; radius: 17
+                    width: kr.implicitWidth + 24; height: 34; radius: Theme.r(17)
                     color: picked ? Theme.alpha(Theme.accent, 0.22) : Theme.alpha(Theme.text, kh.hovered ? 0.12 : 0.06)
                     Row { id: kr; anchors.centerIn: parent; spacing: 7
                           Label { text: k.modelData.name; font.pixelSize: Theme.px(12); anchors.verticalCenter: parent.verticalCenter }
@@ -201,7 +201,7 @@ Flickable {
                     id: a
                     required property var modelData
                     readonly property bool picked: Picks.has(modelData.id)
-                    width: r.implicitWidth + 20; height: 34; radius: 17
+                    width: r.implicitWidth + 20; height: 34; radius: Theme.r(17)
                     color: picked ? Theme.alpha(Theme.accent, 0.22) : Theme.alpha(Theme.text, h.hovered ? 0.12 : 0.06)
                     Row { id: r; anchors.centerIn: parent; spacing: 7
                           IconImage { implicitSize: 20; source: Picks.icon(a.modelData); anchors.verticalCenter: parent.verticalCenter }

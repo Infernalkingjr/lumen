@@ -14,7 +14,7 @@ Rectangle {
 
     implicitWidth: 32
     implicitHeight: 32
-    radius: height / 2
+    radius: Theme.r(height / 2)
     color: active ? Theme.accent : (ma.containsMouse ? Theme.alpha(Theme.text, 0.1) : "transparent")
     Behavior on color { ColorAnimation { duration: Theme.anim } }
     scale: ma.pressed ? 0.92 : 1

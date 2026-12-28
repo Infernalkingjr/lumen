@@ -9,13 +9,22 @@ import Quickshell.Services.SystemTray
 Item {
         id: ov
         implicitWidth: Math.round(360 * Math.max(1, Prefs.textSize))
-        implicitHeight: col.implicitHeight + 32
-        Component.onCompleted: { Sys.readBrightness(); Sys.readNet() }
+        implicitHeight: (page === "" ? col.implicitHeight : sub.item?.implicitHeight ?? 100) + 32
+        property string page: ""          // wifi | bluetooth | sound, or the start
+        // loaded only when opened: on a Quickshell without them, the rest still works
+        Loader {
+            id: sub
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+            source: ({ wifi: "WifiPage.qml", bluetooth: "BluetoothPage.qml", sound: "SoundPage.qml" })[ov.page] ?? ""
+            Connections { target: sub.item; function onBack() { ov.page = "" } }
+        }
+        Component.onCompleted: { page = Lumen.controlPage; Lumen.controlPage = ""; Sys.readBrightness(); Sys.readNet() }
 
         readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
         ColumnLayout {
             id: col
+            visible: ov.page === ""
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
             spacing: 10
 
@@ -58,19 +67,29 @@ Item {
                     Layout.fillWidth: true; Layout.preferredWidth: 1
                     icon: Sys.netIcon; title: "Wi-Fi"; on: Sys.wifiOn
                     subtitle: !Sys.wifiOn ? "Off" : Sys.ssid || "Not connected"
+                    more: true; onOpened: ov.page = "wifi"
                     onClicked: Sys.setWifi(!Sys.wifiOn)
                 }
                 Tile {
                     Layout.fillWidth: true; Layout.preferredWidth: 1
                     icon: "bluetooth"; title: "Bluetooth"; on: Sys.btOn
                     subtitle: Sys.btOn ? "On" : "Off"
+                    more: true; onOpened: ov.page = "bluetooth"
                     onClicked: Sys.setBt(!Sys.btOn)
                 }
                 Tile {
-                    Layout.fillWidth: true; Layout.columnSpan: 2
+                    Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.columnSpan: saver.visible ? 1 : 2
                     icon: "sports_esports"; title: "Game mode"; on: Game.on
-                    subtitle: !Game.on ? "Off" : Notifs.held.length ? Notifs.held.length + (Notifs.held.length > 1 ? " notifications" : " notification") + " waiting" : "Blur, animations and widgets are off"
+                    subtitle: !Game.on ? "Off" : Notifs.held.length ? Notifs.held.length + (Notifs.held.length > 1 ? " notifications" : " notification") + " waiting" : saver.visible ? "On" : "Blur, animations and widgets are off"
                     onClicked: Game.toggle()
+                }
+                Tile {
+                    id: saver
+                    visible: Sys.hasBattery && (!Prefs.original || LowPower.on)
+                    Layout.fillWidth: true; Layout.preferredWidth: 1
+                    icon: "energy_savings_leaf"; title: "Low power"; on: LowPower.on
+                    subtitle: !LowPower.on ? "Off" : LowPower.byItself ? "Until you plug in" : "On"
+                    onClicked: LowPower.toggle()
                 }
             }
 
@@ -100,7 +119,7 @@ Item {
                         spacing: 4
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: 42; implicitHeight: 42; radius: 21
+                            implicitWidth: 42; implicitHeight: 42; radius: Theme.r(21)
                             color: modelData.on ? Theme.accent : rb.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.08)
                             Behavior on color { ColorAnimation { duration: Theme.anim } }
                             scale: rb.pressed ? 0.92 : 1
@@ -118,11 +137,15 @@ Item {
                 }
             }
 
-            Slider {
-                Layout.fillWidth: true
-                value: Sys.volume; icon: Sys.volumeIcon
-                onMoved: v => Sys.setVolume(v)
-                onIconClicked: Sys.toggleMute()
+            RowLayout {
+                Layout.fillWidth: true; spacing: 6
+                Slider {
+                    Layout.fillWidth: true
+                    value: Sys.volume; icon: Sys.volumeIcon
+                    onMoved: v => Sys.setVolume(v)
+                    onIconClicked: Sys.toggleMute()
+                }
+                IconButton { visible: !Prefs.original; icon: "tune"; onClicked: ov.page = "sound" }
             }
             Slider {
                 Layout.fillWidth: true
@@ -151,9 +174,9 @@ Item {
             // music
             Rectangle {
                 Layout.fillWidth: true
-                visible: ov.player !== null && (ov.player.trackTitle ?? "") !== ""
+                visible: Prefs.original && ov.player !== null && (ov.player.trackTitle ?? "") !== ""
                 implicitHeight: 62
-                radius: Theme.radiusSmall + 4
+                radius: Theme.r(Theme.radiusSmall + 4)
                 color: Theme.alpha(Theme.text, 0.06)
                 clip: true
                 Image {
@@ -167,7 +190,7 @@ Item {
                     anchors { fill: parent; margins: 10 }
                     spacing: 12
                     ClippingRectangle {
-                        implicitWidth: 44; implicitHeight: 44; radius: 9; color: Theme.alpha(Theme.accent, 0.2)
+                        implicitWidth: 44; implicitHeight: 44; radius: Theme.r(9); color: Theme.alpha(Theme.accent, 0.2)
                         Image { anchors.fill: parent; source: ov.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 176 }
                         Icon { anchors.centerIn: parent; name: "music_note"; visible: !(ov.player?.trackArtUrl); color: Theme.accent }
                     }
@@ -181,6 +204,7 @@ Item {
                     IconButton { icon: "skip_next"; onClicked: ov.player.next() }
                 }
             }
+            MusicCard { Layout.fillWidth: true; player: ov.player; visible: !Prefs.original && ov.player !== null && (ov.player.trackTitle ?? "") !== "" }
 
             // notifications
             RowLayout {

@@ -63,7 +63,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Rectangle {
-            implicitWidth: 230; implicitHeight: 36; radius: 18
+            implicitWidth: 230; implicitHeight: 36; radius: Theme.r(18)
             color: Theme.alpha(Theme.text, 0.07)
             RowLayout {
                 anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
@@ -90,7 +90,7 @@ ColumnLayout {
                 id: chip
                 required property var modelData
                 readonly property bool sel: root.activeChip === modelData.label
-                implicitWidth: cl.implicitWidth + 24; implicitHeight: 30; radius: 15
+                implicitWidth: cl.implicitWidth + 24; implicitHeight: 30; radius: Theme.r(15)
                 color: sel ? Theme.accent : cm.containsMouse ? Theme.alpha(Theme.text, 0.12) : Theme.alpha(Theme.text, 0.06)
                 Behavior on color { ColorAnimation { duration: Theme.anim } }
                 Label { id: cl; anchors.centerIn: parent; text: chip.modelData.label; font.pixelSize: Theme.px(12)
@@ -138,7 +138,7 @@ ColumnLayout {
 
             ClippingRectangle {
                 anchors { fill: parent; margins: 5 }
-                radius: 14
+                radius: Theme.r(14)
                 color: Theme.surface2
                 scale: ma.pressed ? 0.96 : ma.containsMouse ? 1.03 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic } }
@@ -157,14 +157,14 @@ ColumnLayout {
                 Rectangle {
                     anchors { left: parent.left; bottom: parent.bottom; margins: 8 }
                     visible: ma.containsMouse
-                    implicitWidth: rl.implicitWidth + 14; implicitHeight: 22; radius: 11
+                    implicitWidth: rl.implicitWidth + 14; implicitHeight: 22; radius: Theme.r(11)
                     color: Qt.rgba(0, 0, 0, 0.6)
                     Label { id: rl; anchors.centerIn: parent; text: cell.modelData.res; color: "white"; font.pixelSize: Theme.px(11) }
                 }
                 Rectangle {
                     anchors { right: parent.right; top: parent.top; margins: 8 }
                     visible: ma.containsMouse || dlm.containsMouse || cell.state_ !== ""
-                    width: 30; height: 30; radius: 15
+                    width: 30; height: 30; radius: Theme.r(15)
                     color: cell.state_ === "done" ? Theme.green : cell.state_ === "failed" ? Theme.red : Qt.rgba(0, 0, 0, 0.6)
                     Icon {
                         anchors.centerIn: parent; size: 18

@@ -9,7 +9,8 @@ ShellRoot {
     Background {}
     DesktopWidgets {}
     Island {}
-    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on } // singletons wake up when first used, and this one has to watch from the start
+    LazyLoader { active: Prefs.dock; Dock {} }
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -28,6 +29,13 @@ ShellRoot {
             else if (Number(what) > 0) Focus.start(Math.round(Number(what))); else Lumen.openMenu("focus");
         }
         function control(): void { Lumen.toggle("control") }
+        function hide(): void { Hidden.hideActive() }
+        function unhide(): void { Hidden.showLast() }
+        function style(id: string): void { Prefs.setStyle(id) }
+        function dock(): void { Prefs.set("dock", !Prefs.dock) }
+        function wifi(): void { Lumen.openControl("wifi") }
+        function bluetooth(): void { Lumen.openControl("bluetooth") }
+        function sound(): void { Lumen.openControl("sound") }
         function power(): void { Lumen.toggle("power") }
         function studio(tab: string): void { Lumen.openStudio(tab || "themes") }
         function close(): void { Lumen.close() }
@@ -39,6 +47,8 @@ ShellRoot {
         function notifClear(): void { Notifs.clearAll() }
         function brightness(): void { Sys.readBrightness(); Lumen.osdRequested("brightness") }
         function game(): void { Game.toggle() }
+        function lowpower(): void { LowPower.toggle() }
+        function lowpowerSync(): void { LowPower.sync() }
         function gameSync(): void { Game.sync() }
         function widgets(): void { Desktop.toggleAll() }
     }

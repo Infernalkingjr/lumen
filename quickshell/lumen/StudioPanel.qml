@@ -40,7 +40,7 @@ Item {
                     readonly property bool sel: Lumen.studioTab === modelData.id
                     Layout.fillWidth: true
                     implicitHeight: 42
-                    radius: 21
+                    radius: Theme.r(21)
                     color: sel ? Theme.accent : ma.containsMouse ? Theme.alpha(Theme.text, 0.08) : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.anim } }
                     RowLayout {
@@ -60,7 +60,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 64
-                radius: 16
+                radius: Theme.r(16)
                 color: Theme.alpha(Theme.text, 0.05)
                 ColumnLayout {
                     anchors { fill: parent; margins: 12 }
@@ -70,7 +70,7 @@ Item {
                         spacing: 4
                         Repeater {
                             model: [Theme.accent, Theme.accent2, Theme.red, Theme.yellow, Theme.green, Theme.blue, Theme.magenta]
-                            Rectangle { required property color modelData; width: 14; height: 14; radius: 7; color: modelData }
+                            Rectangle { required property color modelData; width: 14; height: 14; radius: Theme.r(7); color: modelData }
                         }
                     }
                 }
@@ -81,7 +81,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 20
+            radius: Theme.r(20)
             color: Theme.alpha(Theme.text, 0.035)
             clip: true
             Loader {

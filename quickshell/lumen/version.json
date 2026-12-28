@@ -1,8 +1,12 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "notes": [
-    "Lumen Files, a new file manager. Folders open like doors, right-click opens a wheel, and the Pocket carries files around",
-    "Map: press Ctrl+M in Lumen Files to see all your folders as one map you can fly around in",
-    "Ask Claude Code or OpenCode about your files with Tab. It can only look"
+    "Lumen looks the same as before. New styles and fonts are in Settings, if you want them",
+    "Hide a window with Super+M and it keeps running. Super+Alt+M brings it back",
+    "Low power mode, which can also turn on by itself",
+    "Natural scrolling switches for the touchpad and the mouse",
+    "A dock, off until you turn it on",
+    "Drop files on the island and drag them out somewhere else",
+    "In the new styles: pages for Wi-Fi, Bluetooth and sound, and a bigger music card with lyrics"
   ]
 }

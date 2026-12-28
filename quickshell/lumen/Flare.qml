@@ -7,9 +7,10 @@ Shape {
     property real size: 14
     property color color: "black"
     property bool mirrored: false
+    property bool flipped: false     // for the bottom edge
     width: size; height: size
     preferredRendererType: Shape.CurveRenderer
-    transform: Scale { origin.x: f.size / 2; xScale: f.mirrored ? -1 : 1 }
+    transform: Scale { origin.x: f.size / 2; origin.y: f.size / 2; xScale: f.mirrored ? -1 : 1; yScale: f.flipped ? -1 : 1 }
 
     ShapePath {
         strokeWidth: 0

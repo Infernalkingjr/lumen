@@ -17,7 +17,7 @@ Singleton {
     property string launcherStart: ""  // what the launcher opens with: ";" clipboard, ":" emoji
     property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project | focus
     property string studioTab: "themes" // themes | walls | widgets | discover | apps | settings | keys
-    property string settingsGroup: "look" // look | island | notifs | desktop | system
+    property string settingsGroup: "look" // look | style | fonts | island | notifs | desktop | system
     property string wallpaper: ""
     property string themeId: ""
     property var themes: []
@@ -30,7 +30,11 @@ Singleton {
     signal osdRequested(string kind)
 
     function toggle(p) { panel = panel === p ? "" : p }
-    function openStudio(tab) {
+    property string controlPage: ""    // what the control centre opens on: wifi | bluetooth | sound
+    function openControl(page) { if (panel === "control") { panel = ""; if (!page) return } controlPage = page; panel = "control" }
+    function openStudio(tab) {            // "settings/fonts" is a part of the settings
+        const at = tab.split("/"); tab = at[0];
+        if (at[1]) { if (panel === "studio" && settingsGroup !== at[1]) panel = ""; settingsGroup = at[1] }
         if (panel === "studio" && studioTab === tab) { panel = ""; return }
         studioTab = tab; panel = "studio";
     }

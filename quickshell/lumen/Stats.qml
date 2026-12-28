@@ -59,7 +59,7 @@ Singleton {
         } }
     }
     Timer {
-        interval: 3000; repeat: true; running: !Desktop.covered && Desktop.on && Desktop.isOn("stats"); triggeredOnStart: true
+        interval: LowPower.on ? 10000 : 3000; repeat: true; running: !Desktop.covered && Desktop.on && Desktop.isOn("stats"); triggeredOnStart: true
         property int n: 0
         onTriggered: { stat.reload(); meminfo.reload(); if (heatFile.path) heatFile.reload(); if (n++ % 40 === 0) df.running = true }
     }

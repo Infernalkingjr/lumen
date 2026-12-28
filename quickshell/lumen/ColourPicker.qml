@@ -26,14 +26,14 @@ ColumnLayout {
     Rectangle {
         id: square
         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 120
-        radius: 14
+        radius: Theme.r(14)
         color: Qt.hsva(p.h, 1, 1, 1)
-        Rectangle { anchors.fill: parent; radius: 14; gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#ffffffff" } GradientStop { position: 1; color: "#00ffffff" } } }
-        Rectangle { anchors.fill: parent; radius: 14; gradient: Gradient { GradientStop { position: 0; color: "#00000000" } GradientStop { position: 1; color: "#ff000000" } } }
+        Rectangle { anchors.fill: parent; radius: Theme.r(14); gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#ffffffff" } GradientStop { position: 1; color: "#00ffffff" } } }
+        Rectangle { anchors.fill: parent; radius: Theme.r(14); gradient: Gradient { GradientStop { position: 0; color: "#00000000" } GradientStop { position: 1; color: "#ff000000" } } }
         Rectangle {
-            x: p.s * parent.width - 9; y: (1 - p.v) * parent.height - 9; width: 18; height: 18; radius: 9
+            x: p.s * parent.width - 9; y: (1 - p.v) * parent.height - 9; width: 18; height: 18; radius: Theme.r(9)
             color: p.value; border.width: 3; border.color: "white"
-            Rectangle { anchors { fill: parent; margins: -1 } radius: 10; color: "transparent"; border.width: 1; border.color: "#60000000" }
+            Rectangle { anchors { fill: parent; margins: -1 } radius: Theme.r(10); color: "transparent"; border.width: 1; border.color: "#60000000" }
         }
         MouseArea {
             anchors.fill: parent; cursorShape: Qt.CrossCursor; preventStealing: true
@@ -43,13 +43,13 @@ ColumnLayout {
         }
     }
     Rectangle {
-        Layout.fillWidth: true; implicitHeight: 18; radius: 9
+        Layout.fillWidth: true; implicitHeight: 18; radius: Theme.r(9)
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: "#ff0000" } GradientStop { position: 0.167; color: "#ffff00" } GradientStop { position: 0.333; color: "#00ff00" }
             GradientStop { position: 0.5; color: "#00ffff" } GradientStop { position: 0.667; color: "#0000ff" } GradientStop { position: 0.833; color: "#ff00ff" } GradientStop { position: 1; color: "#ff0000" }
         }
-        Rectangle { x: p.h * (parent.width - 18); y: -2; width: 18; height: 22; radius: 9; color: Qt.hsva(p.h, 1, 1, 1); border.width: 3; border.color: "white" }
+        Rectangle { x: p.h * (parent.width - 18); y: -2; width: 18; height: 22; radius: Theme.r(9); color: Qt.hsva(p.h, 1, 1, 1); border.width: 3; border.color: "white" }
         MouseArea {
             anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; preventStealing: true
             function at(e) { p.h = Math.max(0, Math.min(0.999, (e.x - 4) / (width - 8))); p.send() }
@@ -58,7 +58,7 @@ ColumnLayout {
         }
     }
     Rectangle {
-        Layout.fillWidth: true; implicitHeight: 36; radius: 18
+        Layout.fillWidth: true; implicitHeight: 36; radius: Theme.r(18)
         color: Theme.alpha(Theme.text, 0.07)
         border.width: 1; border.color: Rules.hex(code.text) ? "transparent" : Theme.red
         TextInput {

@@ -37,8 +37,8 @@ Item {
             spacing: 2
             Row {
                 Layout.alignment: Qt.AlignHCenter
-                Label { id: hm; text: Theme.time(c.date, true); font.family: "Inter Display"; font.pixelSize: 62; font.weight: Font.Bold; font.letterSpacing: -1; font.features: { "tnum": 1 } }
-                Label { anchors.baseline: hm.baseline; text: Qt.formatDateTime(c.date, ":ss"); font.family: "Inter Display"; font.pixelSize: 34; font.weight: Font.DemiBold; color: look.dim; font.features: { "tnum": 1 } }
+                Label { id: hm; text: Theme.time(c.date, true); font.family: Theme.big; font.pixelSize: Theme.bigPx(62); font.weight: Font.Bold; font.letterSpacing: -1; font.features: { "tnum": 1 } }
+                Label { anchors.baseline: hm.baseline; text: Qt.formatDateTime(c.date, ":ss"); font.family: Theme.big; font.pixelSize: Theme.bigPx(34); font.weight: Font.DemiBold; color: look.dim; font.features: { "tnum": 1 } }
             }
             Label { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDateTime(c.date, "dddd, d MMMM"); font.pixelSize: 14; font.weight: Font.Medium; color: look.dim }
             SystemClock { id: c; precision: SystemClock.Seconds; enabled: !Desktop.covered }
@@ -55,7 +55,7 @@ Item {
                     Layout.alignment: Qt.AlignTop
                     spacing: -2
                     Small { text: Qt.formatDate(Events.now, "ddd").toUpperCase(); color: Theme.accent }
-                    Label { text: Qt.formatDate(Events.now, "d"); font.family: "Inter Display"; font.pixelSize: 40; font.weight: Font.Medium; Layout.minimumWidth: 48 }
+                    Label { text: Qt.formatDate(Events.now, "d"); font.family: Theme.big; font.pixelSize: Theme.bigPx(40); font.weight: Font.Medium; Layout.minimumWidth: 48 }
                 }
                 ColumnLayout {
                     Layout.alignment: Qt.AlignTop; Layout.fillWidth: true
@@ -181,7 +181,7 @@ Item {
                 ColumnLayout {
                     spacing: -2
                     Label { text: Weather.place; font.weight: Font.DemiBold; Layout.maximumWidth: 120 }
-                    Label { text: Weather.temp; font.family: "Inter Display"; font.pixelSize: 42; font.weight: Font.Light }
+                    Label { text: Weather.temp; font.family: Theme.big; font.pixelSize: Theme.bigPx(42); font.weight: Font.Light }
                 }
                 Item { Layout.fillWidth: true }
                 ColumnLayout {

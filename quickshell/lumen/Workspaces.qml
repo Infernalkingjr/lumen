@@ -29,10 +29,13 @@ Item {
                 readonly property bool busy: ws !== undefined && (ws.toplevels?.values?.length ?? 1) > 0
                 readonly property bool urgent: ws?.urgent ?? false
                 anchors.verticalCenter: parent.verticalCenter
-                width: isFocused ? 26 : 10
-                height: 10
-                radius: 5
-                color: urgent ? Theme.red : isFocused ? Theme.accent : busy ? Theme.text : Theme.alpha(Theme.text, 0.25)
+                readonly property bool numbers: Prefs.spaces === "numbers"
+                width: numbers ? 20 : isFocused ? 26 : 10
+                height: numbers ? 20 : 10
+                radius: Theme.r(height / 2)
+                color: urgent ? Theme.red : isFocused ? Theme.accent : numbers ? Theme.alpha(Theme.text, busy ? 0.2 : 0.07) : busy ? Theme.text : Theme.alpha(Theme.text, 0.25)
+                Label { visible: pill.numbers; anchors.centerIn: parent; text: pill.wsId; font.family: Theme.bar; font.pixelSize: Theme.barPx(11); font.weight: Font.DemiBold
+                        color: pill.isFocused || pill.urgent ? Theme.accentFg : pill.busy ? Theme.text : Theme.subtext }
                 Behavior on width { NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                 Behavior on color { ColorAnimation { duration: Theme.ms(200) } }
                 MouseArea {

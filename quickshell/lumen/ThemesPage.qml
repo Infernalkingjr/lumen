@@ -43,7 +43,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     implicitHeight: 62
-                    radius: 16
+                    radius: Theme.r(16)
                     color: cm.containsMouse ? Theme.surface2 : Theme.surface
                     border.width: sel ? 2 : 1
                     border.color: sel ? Theme.accent : Theme.alpha(Theme.text, 0.1)
@@ -93,7 +93,7 @@ Item {
                 Rectangle {
                     id: card
                     anchors { fill: parent; margins: 6 }
-                    radius: 18
+                    radius: Theme.r(18)
                     color: cell.hasColors ? cell.t.bg : Theme.surface
                     border.width: cell.sel ? 3 : 1
                     border.color: cell.sel ? Theme.accent : Theme.alpha(Theme.text, 0.1)
@@ -104,7 +104,7 @@ Item {
                     // mock island + window
                     Rectangle {
                         x: (parent.width - width) / 2; y: 10
-                        width: 74; height: 14; radius: 7
+                        width: 74; height: 14; radius: Theme.r(7)
                         color: cell.hasColors ? cell.t.surface : Theme.surface2
                         Rectangle { x: 6; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 5; radius: 2.5
                                     color: cell.hasColors ? cell.t.accent : Theme.accent }
@@ -112,7 +112,7 @@ Item {
                                     color: cell.hasColors ? cell.t.text : Theme.text }
                     }
                     Rectangle {
-                        x: 14; y: 32; width: parent.width - 28; height: 46; radius: 9
+                        x: 14; y: 32; width: parent.width - 28; height: 46; radius: Theme.r(9)
                         color: cell.hasColors ? cell.t.surface : Theme.surface2
                         border.width: 1.5
                         border.color: cell.hasColors ? cell.t.accent : Theme.accent

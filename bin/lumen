@@ -19,7 +19,8 @@
   lumen theme watch          one line of JSON now and every time the theme changes
   lumen todo                 the to-do list on the desktop (add TEXT | done N | rm N | list [--json])
   lumen game on|off|status   game mode: no blur, animations or widgets, notifications wait
-  lumen get [SETTING]        dnd, island, awake, game, widgets and apps as JSON
+  lumen lowpower on|off|status   no blur or animations, still wallpaper, the laptop's power saver
+  lumen get [SETTING]        dnd, island, awake, game, lowpower, widgets and apps as JSON
   lumen set SETTING on|off|toggle   (also: widget ID, app ID, places reset, look ID|all LOOK)
   lumen layout               how the widgets sit and look (save|use|delete NAME | rename OLD NEW | undo | list [--json])
   lumen start                start the shell (what login uses)
@@ -650,11 +651,13 @@ def apply_browser(t):
             run([browser, "--refresh-platform-policy", "--no-startup-window"])
 
 
-# ---------- game mode ----------
+# ---------- game mode and low power ----------
 # What Hyprland had before is written down first, so it can be put back even if
 # the shell or this command dies halfway. The note lives in the runtime folder
-# and names the Hyprland session: a new login starts with game mode off.
+# and names the Hyprland session: a new login starts with both off. They turn off
+# the same things in Hyprland, so they share one note.
 GAME = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/lumen-game.json"
+PROFILE = HOME + "/.cache/lumen/power-profile"
 GAME_OPTIONS = ("decoration:blur:enabled", "animations:enabled")
 
 
@@ -676,39 +679,85 @@ def hypr_set(values):
     return bool(r) and r.returncode == 0 and hypr_get() == values
 
 
-def game_note():
+def mode_note():
+    """Which modes are on ("game", "lowpower", "auto": low power that came on by itself) and what was there before."""
     try:
         with open(GAME) as f:
             n = json.load(f)
-        if n["session"] == os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and all(type(n["before"][o]) is bool for o in GAME_OPTIONS):
+        n.setdefault("modes", ["game"])
+        if n["session"] == os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and n["modes"] and all(type(n["before"][o]) is bool for o in GAME_OPTIONS):
             return n
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return None
 
 
-def game(what):
-    """on, off, status, or again (Hyprland reloaded its config, which undid it)."""
-    if what not in ("on", "off", "status", "again"):
-        sys.exit("usage: lumen game on|off|status")
+def mode_on(name):
+    return name in (mode_note() or {}).get("modes", [])
+
+
+def profile(saving):
+    """The laptop's own power saver. The old profile is kept in a file, because it outlives a login."""
+    now = run(["powerprofilesctl", "get"])
+    now = now.stdout.strip() if now and now.returncode == 0 else ""
+    if saving:
+        if now and now != "power-saver":
+            write(PROFILE, now + "\n")
+            run(["powerprofilesctl", "set", "power-saver"])
+        return
+    try:
+        with open(PROFILE) as f:
+            old = f.read().strip()
+    except OSError:
+        return
+    if now == "power-saver" and old:  # picked another one meanwhile? then that one stays
+        r = run(["powerprofilesctl", "set", old])
+        if not r or r.returncode:
+            print(f"lumen: couldn't go back to the {old} power profile", file=sys.stderr)
+            return
+    os.remove(PROFILE)
+
+
+def mode(name, what):
+    """on, off, status, or again (Hyprland reloaded its config, which undid it). Low power also has auto."""
+    allowed = ("on", "off", "status", "again") + (("auto",) if name == "lowpower" else ())
+    if what not in allowed:
+        sys.exit(f"usage: lumen {name} on|off|status")
     if what != "status" and not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         sys.exit("lumen: Hyprland isn't running")
     with open(GAME + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        note = game_note()
-        if (what == "on" and not note) or (what == "again" and note):
-            before = hypr_get()
-            write(GAME, json.dumps({"session": os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "before": before}) + "\n")
-        if what == "on" or (what == "again" and note):
+        note = mode_note()
+        modes = list(note["modes"]) if note else []
+        if what in ("on", "auto"):
+            if what == "auto" and name not in modes:
+                modes.append("auto")
+            elif what == "on" and name == "lowpower" and "auto" in modes:
+                modes.remove("auto")  # asked for by hand now, so the charger doesn't end it
+            if name not in modes:
+                modes.append(name)
+        elif what == "off":
+            modes = [m for m in modes if m != name and not (name == "lowpower" and m == "auto")]
+        before = hypr_get() if (modes and not note) or (what == "again" and note) else note["before"] if note else None
+        if what in ("on", "auto") or (what == "again" and note):
+            write(GAME, json.dumps({"session": os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "before": before, "modes": modes}) + "\n")
             if not hypr_set({o: False for o in GAME_OPTIONS}):
                 print("lumen: Hyprland didn't take it", file=sys.stderr)
         elif what == "off" and note:
-            if not hypr_set({o: note["before"][o] for o in GAME_OPTIONS}):
-                sys.exit("lumen: Hyprland didn't take the old settings back, try again")
-            os.remove(GAME)
-        print("on" if game_note() else "off", flush=True)
+            if modes:  # the other one is still on
+                write(GAME, json.dumps(dict(note, modes=modes)) + "\n")
+            else:
+                if not hypr_set({o: before[o] for o in GAME_OPTIONS}):
+                    sys.exit("lumen: Hyprland didn't take the old settings back, try again")
+                os.remove(GAME)
+        if name == "lowpower":
+            if what in ("on", "auto"):
+                profile(True)
+            elif not mode_on(name):  # also after a login that ended with it on
+                profile(False)
+        print(("auto" if name == "lowpower" and mode_on("auto") else "on") if mode_on(name) else "off", flush=True)
     if what in ("on", "off"):  # tell the shell, if it wasn't the one asking
-        run(["qs", "-c", "lumen", "ipc", "call", "lumen", "gameSync"])
+        run(["qs", "-c", "lumen", "ipc", "call", "lumen", name + "Sync"])
 
 
 # ---------- starting ----------
@@ -720,8 +769,9 @@ def start():
 
 
 def reset():
-    if game_note():
-        game("off")
+    for name in ("game", "lowpower"):
+        if mode_on(name):
+            mode(name, "off")
     system_cursor()
     if live_session():
         run(["omarchy-theme-set-browser"], stdin=subprocess.DEVNULL)
@@ -800,7 +850,7 @@ def ipc(*args, target="apps"):
     return out
 
 
-SETTINGS = ("dnd", "island", "awake", "game", "widgets", "apps")
+SETTINGS = ("dnd", "island", "awake", "game", "lowpower", "widgets", "apps")
 
 
 def get(a):
@@ -815,16 +865,16 @@ def get(a):
 
 def change(a):
     """Prints the new value: true, false or the name of a look."""
-    if a[:1] == ["game"] and len(a) == 2 and a[1] in ("on", "off", "toggle"):
-        now = bool(game_note())
+    if a[:1] in (["game"], ["lowpower"]) and len(a) == 2 and a[1] in ("on", "off", "toggle"):
+        now = mode_on(a[0])
         want = not now if a[1] == "toggle" else a[1] == "on"
         with contextlib.redirect_stdout(io.StringIO()):
-            game("on" if want else "off")
+            mode(a[0], "on" if want else "off")
         print(json.dumps(want))
         return
     named = a[:1] in (["widget"], ["app"], ["look"])
-    if len(a) != (3 if named else 2) or a[0] in ("game", "apps"):
-        sys.exit("usage: lumen set dnd|island|awake|game|widgets on|off|toggle | widget ID on|off|toggle | app ID on|off|toggle | places reset | look ID|all card|bare|glass|tile|board")
+    if len(a) != (3 if named else 2) or a[0] in ("game", "lowpower", "apps"):
+        sys.exit("usage: lumen set dnd|island|awake|game|lowpower|widgets on|off|toggle | widget ID on|off|toggle | app ID on|off|toggle | places reset | look ID|all card|bare|glass|tile|board")
     out = ipc("change", a[0], a[1] if named else "", a[-1], target="settings")
     if not out.startswith("ok "):
         sys.exit("lumen: the shell didn't answer")
@@ -1005,8 +1055,8 @@ def main(a):
         save_state(s)
         apply(s)
         refresh_dynamic_preview(s["wallpaper"])
-    elif a[:1] == ["game"] and len(a) == 2:
-        game(a[1])
+    elif a[:1] in (["game"], ["lowpower"]) and len(a) == 2:
+        mode(a[0], a[1])
     elif a[:1] == ["get"]:
         get(a[1:])
     elif a[:1] == ["set"]:

@@ -7,7 +7,7 @@ Singleton {
     id: root
     function read() {
         return {
-            dnd: Lumen.dnd, island: !Lumen.islandHidden, awake: Sys.caffeine, game: Game.on,
+            dnd: Lumen.dnd, island: !Lumen.islandHidden, awake: Sys.caffeine, game: Game.on, lowpower: LowPower.on,
             widgets: { on: Desktop.on, list: Desktop.all.map(w => Object.assign({ id: w.id, name: w.name, about: w.about, on: Desktop.isOn(w.id), look: w.app ? "card" : Desktop.look(w.id) }, w.app ? { app: w.app } : {})) },
             apps: Apps.list.map(a => ({ id: a.id, name: a.name, about: a.about, on: !Apps.isOff(a.id) }))
         };

@@ -127,8 +127,8 @@ bind("SUPER + O",           "Pop out (float + pin)", function()
     hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
     hl.dispatch(hl.dsp.window.pin())
 end)
-bind("SUPER + M",           "Minimise (Super+Alt+M brings it back)", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
-bind("SUPER + ALT + M",     "Show minimised windows", hl.dsp.workspace.toggle_special("minimized"))
+bind("SUPER + M",           "Hide this window", QS .. "hide")
+bind("SUPER + ALT + M",     "Bring back a hidden window", QS .. "unhide")
 bind("SUPER + L",           "Cycle layout (dwindle / master / scrolling)", function()
     local order = { dwindle = "master", master = "scrolling", scrolling = "dwindle" }
     local cur = hl.get_config("general.layout") or "dwindle"

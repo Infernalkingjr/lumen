@@ -12,7 +12,7 @@ Item {
     readonly property var tones: [Theme.red, Theme.green, Theme.yellow, Theme.blue, Theme.magenta, Theme.cyan]
     implicitWidth: loader.item?.implicitWidth ?? 0
     implicitHeight: loader.item?.implicitHeight ?? 0
-    component Big: Label { font.family: "Inter Display"; font.weight: Font.Bold; font.features: { "tnum": 1 } }
+    component Big: Label { font.family: Theme.big; font.weight: Font.Bold; font.features: { "tnum": 1 } }
     component Thick: Rectangle {
         id: th
         property real part

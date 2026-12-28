@@ -43,14 +43,14 @@ ColumnLayout {
             visible: g.peeks >= 2
             anchors.horizontalCenter: parent.horizontalCenter
             y: top.height - 12 + 16
-            width: top.width - 56; height: 14; radius: 7
+            width: top.width - 56; height: 14; radius: Theme.r(7)
             color: Qt.tint(Theme.bg, Theme.alpha(Theme.text, 0.04))
         }
         Rectangle {
             visible: g.peeks >= 1
             anchors.horizontalCenter: parent.horizontalCenter
             y: top.height - 12 + 8
-            width: top.width - 28; height: 14; radius: 7
+            width: top.width - 28; height: 14; radius: Theme.r(7)
             color: Qt.tint(Theme.bg, Theme.alpha(Theme.text, 0.06))
         }
         NotifCard {
@@ -61,7 +61,7 @@ ColumnLayout {
         }
         Rectangle {
             anchors { right: top.right; bottom: top.bottom; rightMargin: 10; bottomMargin: 8 }
-            width: more.implicitWidth + 12; height: 18; radius: 9
+            width: more.implicitWidth + 12; height: 18; radius: Theme.r(9)
             color: Theme.alpha(Theme.accent, 0.18)
             Label { id: more; anchors.centerIn: parent; text: "+" + (g.items.length - 1); font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; color: Theme.accent }
         }

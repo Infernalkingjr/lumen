@@ -154,6 +154,14 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 <tr><td><img src="assets/power.webp"/></td><td><img src="assets/notif.webp"/></td></tr>
 </table></div>
 
+**Change the look:** Lumen starts in the Original style. **Studio → Settings → Style** has six more, and every part can be changed: top or bottom, floating or attached, corners, height and fonts, pixel ones too.
+
+<div align="center"><img src="assets/looks.webp" width="620" alt="The seven styles"/></div>
+
+**Also in Studio → Settings:** a dock, low power mode and natural scrolling. The other styles add pages for Wi-Fi, Bluetooth and sound, and a bigger music card with lyrics. Lyrics come from [lrclib.net](https://lrclib.net), which gets the song and artist name when you open them.
+
+**Hide a window** and it keeps running, like a music player. Drop files on the island to carry them to another workspace.
+
 Type `focus 25` in the launcher to start the focus timer. It counts down in the island, and notifications wait until it's over.
 
 Wallpapers can be pictures, GIFs, videos or live ones that are drawn as you watch. Four live ones come with it: aurora, nebula, lava and sunset.
@@ -221,6 +229,8 @@ On a MacBook with a camera notch, the island goes around it and everything it op
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Clipboard history |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>E</kbd> | Emoji |
 | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Hide or show the island |
+| <kbd>Super</kbd> + <kbd>M</kbd> | Hide this window |
+| <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> | Bring back a hidden window |
 | <kbd>Super</kbd> + <kbd>Escape</kbd> | Power menu |
 | <kbd>Super</kbd> + <kbd>K</kbd> | Every shortcut |
 

@@ -46,7 +46,7 @@ ColumnLayout {
         Layout.fillWidth: true; spacing: 8
         IconButton { icon: "arrow_back"; onClicked: root.done() }
         Rectangle {
-            Layout.fillWidth: true; implicitHeight: 36; radius: 18; color: Theme.alpha(Theme.text, 0.07)
+            Layout.fillWidth: true; implicitHeight: 36; radius: Theme.r(18); color: Theme.alpha(Theme.text, 0.07)
             TextInput {
                 id: name
                 anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
@@ -80,13 +80,13 @@ ColumnLayout {
                     required property var modelData
                     readonly property bool sel: root.key === modelData[0]
                     Layout.fillWidth: true; Layout.preferredWidth: 1
-                    implicitHeight: 54; radius: 16
+                    implicitHeight: 54; radius: Theme.r(16)
                     color: hov.hovered ? Theme.surface2 : Theme.surface
                     border.width: sel ? 2 : 1; border.color: sel ? Theme.accent : Theme.alpha(Theme.text, 0.1)
                     RowLayout {
                         anchors { fill: parent; leftMargin: 12; rightMargin: 10 }
                         spacing: 10
-                        Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: root.t[row.modelData[0]]; border.width: 1; border.color: Theme.alpha(Theme.text, 0.2) }
+                        Rectangle { implicitWidth: 28; implicitHeight: 28; radius: Theme.r(14); color: root.t[row.modelData[0]]; border.width: 1; border.color: Theme.alpha(Theme.text, 0.2) }
                         ColumnLayout {
                             spacing: 0; Layout.fillWidth: true
                             Label { text: row.modelData[1]; font.weight: Font.DemiBold; Layout.fillWidth: true }

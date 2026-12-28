@@ -8,7 +8,7 @@ Rectangle {
     property var act
     readonly property color tint: Apps.toneColor(act.tone)
     implicitHeight: row.implicitHeight + 20
-    radius: 16
+    radius: Theme.r(16)
     color: hov.hovered && act.canOpen ? Theme.alpha(Theme.text, 0.1) : Theme.alpha(Theme.text, 0.06)
     HoverHandler { id: hov; cursorShape: c.act.canOpen ? Qt.PointingHandCursor : Qt.ArrowCursor }
     MouseArea { anchors.fill: parent; onClicked: if (c.act.canOpen) Apps.run(c.act.app, "open", "activity") }
@@ -18,7 +18,7 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
         spacing: 12
         ClippingRectangle {
-            implicitWidth: 34; implicitHeight: 34; radius: 10; color: Theme.alpha(c.tint, 0.18)
+            implicitWidth: 34; implicitHeight: 34; radius: Theme.r(10); color: Theme.alpha(c.tint, 0.18)
             Icon { anchors.centerIn: parent; name: c.act.icon; size: 19; filled: true; color: c.tint; visible: Apps.pic(c.act.image) === "" }
             Image { anchors.fill: parent; source: Apps.pic(c.act.image); fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(68, 68) }
         }

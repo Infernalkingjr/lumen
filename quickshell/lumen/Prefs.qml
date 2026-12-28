@@ -24,12 +24,38 @@ Singleton {
     readonly property int popup: all.popup
     readonly property int low: all.low
     readonly property int last: all.last
+    readonly property int saveAt: all.saveAt
+    readonly property string scrollPad: all.scrollPad
+    readonly property string scrollMouse: all.scrollMouse
     readonly property bool checkUpdates: all.checkUpdates
     readonly property bool autoTheme: all.autoTheme
     readonly property string dayTheme: all.dayTheme
     readonly property string nightTheme: all.nightTheme
     readonly property int dayAt: all.dayAt
     readonly property int nightAt: all.nightAt
+    readonly property bool original: all.original
+    readonly property string place: all.place
+    readonly property string side: all.side
+    readonly property bool attach: all.attach
+    readonly property string corners: all.corners
+    readonly property int barSize: all.barSize
+    readonly property string ink: all.ink
+    readonly property bool edge: all.edge
+    readonly property string info: all.info
+    readonly property string spaces: all.spaces
+    readonly property bool seconds: all.seconds
+    readonly property bool day: all.day
+    readonly property bool layout: all.layout
+    readonly property string barFont: all.barFont
+    readonly property string font: all.font
+    readonly property string bigFont: all.bigFont
+    readonly property bool dock: all.dock
+    readonly property bool dockHide: all.dockHide
+    readonly property int dockSize: all.dockSize
+    readonly property var dockPins: all.dockPins
+    readonly property var startHidden: all.startHidden
+    readonly property var styles: Rules.STYLES
+    readonly property string style: Rules.styleOf(saved)
     readonly property bool changed: Object.keys(saved).length > 0
 
     function set(key, value) {
@@ -37,6 +63,8 @@ Singleton {
         saved = Rules.changed(saved, key, value);
         save.restart();
     }
+    function setStyle(id) { if (loaded) { saved = Rules.restyle(saved, id); save.restart() } }
+    function flip(key, app) { set(key, Rules.flip(all[key], app)) }     // an app in or out of a list
     function reset() { if (loaded) { saved = {}; save.restart() } }
 
     FileView {

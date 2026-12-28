@@ -42,8 +42,8 @@ Item {
         id: clock
         Column {
             spacing: -4
-            T { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(c.date, "dddd  d MMMM").toUpperCase(); font.family: "Inter Display"; font.pixelSize: 32; font.weight: Font.Bold }
-            T { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.time(c.date, true); font.family: "Inter Display"; font.pixelSize: 116; font.weight: Font.ExtraBold; font.letterSpacing: -3; font.features: { "tnum": 1 } }
+            T { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(c.date, "dddd  d MMMM").toUpperCase(); font.family: Theme.big; font.pixelSize: Theme.bigPx(32); font.weight: Font.Bold }
+            T { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.time(c.date, true); font.family: Theme.big; font.pixelSize: Theme.bigPx(116); font.weight: Font.ExtraBold; font.letterSpacing: -3; font.features: { "tnum": 1 } }
             SystemClock { id: c; precision: SystemClock.Minutes }
         }
     }

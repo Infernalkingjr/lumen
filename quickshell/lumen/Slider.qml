@@ -12,12 +12,12 @@ Item {
     Rectangle {
         id: track
         anchors.fill: parent
-        radius: height / 2
+        radius: Theme.r(height / 2)
         color: Theme.alpha(Theme.text, 0.08)
         Rectangle {
             width: Math.max(height, parent.width * s.value)
             height: parent.height
-            radius: height / 2
+            radius: Theme.r(height / 2)
             color: Theme.accent
             Behavior on width { enabled: !drag.pressed; NumberAnimation { duration: Theme.ms(150) } }
         }

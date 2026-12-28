@@ -29,7 +29,7 @@ Rectangle {
     component Hand: Item {
         property real len; property real thick: 5
         anchors.fill: parent
-        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: a.size / 2 - parent.len; width: parent.thick; height: parent.len - 4; radius: width / 2; color: a.ink; antialiasing: true }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: a.size / 2 - parent.len; width: parent.thick; height: parent.len - 4; radius: Theme.r(width / 2); color: a.ink; antialiasing: true }
     }
     Hand { len: a.size * 0.27; rotation: a.hours * 30 }
     Hand { len: a.size * 0.42; thick: 3.5; rotation: clock.date.getMinutes() * 6 }

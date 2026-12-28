@@ -12,7 +12,7 @@ Rectangle {
     readonly property string typed: input.text
     signal add(string text)
     signal typing(bool on)
-    implicitHeight: plain ? 22 : 32; implicitWidth: 160; radius: height / 2
+    implicitHeight: plain ? 22 : 32; implicitWidth: 160; radius: Theme.r(height / 2)
     color: plain ? "transparent" : Theme.alpha(ink, input.activeFocus ? 0.1 : 0.06)
     HoverHandler { id: boxHover; cursorShape: Qt.IBeamCursor }
     Label { anchors { left: parent.left; right: parent.right; leftMargin: input.anchors.leftMargin; verticalCenter: parent.verticalCenter }

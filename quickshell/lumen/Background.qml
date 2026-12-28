@@ -5,7 +5,7 @@ import Quickshell.Hyprland
 
 // The wallpaper, drawn by the shell itself, with a crossfade between walls.
 // Pictures, GIFs, videos and live shader wallpapers all work (see WallLayer).
-// Animated walls pause while a window is fullscreen on that screen, the screen is locked, or in game mode.
+// Animated walls pause while a window is fullscreen on that screen, the screen is locked, or in game mode or low power.
 Variants {
     model: Quickshell.screens
 
@@ -26,7 +26,7 @@ Variants {
         readonly property size decode: Qt.size(modelData.width * modelData.devicePixelRatio,
                                                modelData.height * modelData.devicePixelRatio)
         readonly property var monitor: Hyprland.monitorFor(modelData)
-        readonly property bool playing: !(monitor?.activeWorkspace?.hasFullscreen ?? false) && !Sys.locked && !Game.on
+        readonly property bool playing: !(monitor?.activeWorkspace?.hasFullscreen ?? false) && !Sys.locked && !Game.on && !LowPower.on
 
         onCurrentChanged: swap()
         Component.onCompleted: swap()

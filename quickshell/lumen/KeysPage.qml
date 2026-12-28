@@ -55,7 +55,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Rectangle {
-            implicitWidth: 230; implicitHeight: 36; radius: 18
+            implicitWidth: 230; implicitHeight: 36; radius: Theme.r(18)
             color: Theme.alpha(Theme.text, 0.07)
             RowLayout {
                 anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
@@ -101,7 +101,7 @@ ColumnLayout {
                         model: root.pretty(row.modelData)
                         Rectangle {
                             required property string modelData
-                            width: Math.max(26, kl.implicitWidth + 14); height: 24; radius: 7
+                            width: Math.max(26, kl.implicitWidth + 14); height: 24; radius: Theme.r(7)
                             color: Theme.alpha(Theme.text, 0.08)
                             border.width: 1; border.color: Theme.alpha(Theme.text, 0.1)
                             Label { id: kl; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold }

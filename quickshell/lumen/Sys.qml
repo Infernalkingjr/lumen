@@ -96,7 +96,7 @@ Singleton {
             }
         }
     }
-    Timer { id: look; interval: 2000; running: true; repeat: true; triggeredOnStart: false; onTriggered: namesProc.running = true }
+    Timer { id: look; interval: LowPower.on ? 6000 : 2000; running: true; repeat: true; triggeredOnStart: false; onTriggered: namesProc.running = true }
     Component.onCompleted: namesProc.running = true
 
     // screen recording (gpu-screen-recorder, started by lumen-do record)

@@ -130,7 +130,10 @@ Item {
         { name: "Focus timer", comment: "Counts down in the island, notifications wait", icon: "timer", run: () => Lumen.openMenu("focus") },
         { name: "Widgets", comment: "On the wallpaper", icon: "widgets", run: () => Lumen.openStudio("widgets") },
         { name: "Projects", comment: "Open one in a terminal", icon: "folder_code", run: () => Lumen.openMenu("project") },
+        { name: "Hide this window", comment: "It keeps running. Click it in the island to bring it back", icon: "visibility_off", run: () => { Lumen.close(); Hidden.hideActive() } },
+        { name: "Fonts and style", comment: "How the island looks", icon: "style", run: () => Lumen.openStudio("settings/style") },
         { name: "Game mode", comment: "No blur, animations or widgets", icon: "sports_esports", run: () => { Lumen.close(); Game.toggle() } },
+        { name: "Low power", comment: LowPower.on ? "On. Turn it off" : "Makes the battery last longer", icon: "energy_savings_leaf", run: () => { Lumen.close(); LowPower.toggle() } },
         { name: "Lock", comment: "Lock the screen", icon: "lock", run: () => { Lumen.close(); Lumen.exec("hyprlock") } },
         { name: "Power", comment: "Sleep, restart, shut down", icon: "power_settings_new", run: () => Lumen.toggle("power") }
     ]
@@ -198,7 +201,7 @@ Item {
         // open windows come after apps with that name, before looser matches
         const wins = q.length < 2 ? [] : Hyprland.toplevels.values
             .filter(t => ((t.title || "") + " " + (t.wayland?.appId ?? "")).toLowerCase().includes(q)).slice(0, 8)
-            .map(t => ({ kind: "win", data: { name: t.title || t.wayland?.appId || "Window", comment: "Open on workspace " + (t.workspace?.name ?? "?"),
+            .map(t => ({ kind: "win", data: { name: t.title || t.wayland?.appId || "Window", comment: Hidden.isHidden(t) ? "Hidden. Enter brings it back" : "Open on workspace " + (t.workspace?.name ?? "?"),
                                               icon: DesktopEntries.heuristicLookup(t.wayland?.appId ?? "")?.icon ?? t.wayland?.appId ?? "", address: t.address } }));
         const cmds = q === "" ? [] : commands.filter(x => x.name.toLowerCase().includes(q)).map(x => ({ kind: "cmd", data: x }));
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
@@ -213,6 +216,7 @@ Item {
         if (r.kind === "cmd") { r.data.run(); return; }
         if (r.kind === "reminder") return;
         if (r.kind === "project") { Lumen.close(); Quickshell.execDetached(other ? ["xdg-open", r.data.path] : ["foot", "-D", r.data.path]); return }
+        if (r.kind === "win" && Hidden.wins.some(t => t.address === r.data.address)) { Lumen.close(); Hidden.show(r.data.address); return }
         if (r.kind === "win") { Lumen.closeThen("hl.dsp.focus({ window = \"address:0x" + r.data.address + "\" })"); return }
         if (r.kind === "clip") { Quickshell.clipboardText = r.data.text; Lumen.close(); return }
         if (r.kind === "emoji") {   // copied, and typed into the window you came from
@@ -234,7 +238,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 46
-            radius: 23
+            radius: Theme.r(23)
             color: Theme.alpha(Theme.text, 0.07)
             RowLayout {
                 anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
@@ -301,7 +305,7 @@ Item {
             model: root.results
             spacing: 2
             highlightMoveDuration: 140
-            highlight: Rectangle { radius: 14; color: Theme.alpha(Theme.accent, 0.18) }
+            highlight: Rectangle { radius: Theme.r(14); color: Theme.alpha(Theme.accent, 0.18) }
             delegate: Item {
                 id: row
                 required property var modelData
@@ -322,7 +326,7 @@ Item {
                             asynchronous: true
                         }
                         Rectangle {
-                            anchors.fill: parent; radius: 10
+                            anchors.fill: parent; radius: Theme.r(10)
                             visible: row.modelData.kind === "cmd" || row.modelData.kind === "reminder" || row.modelData.kind === "clip" || row.modelData.kind === "project"
                             color: Theme.alpha(Theme.accent, 0.2)
                             Icon { anchors.centerIn: parent; name: row.modelData.data.icon ?? ""; color: Theme.accent; size: 19 }

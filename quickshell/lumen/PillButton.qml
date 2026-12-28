@@ -11,7 +11,7 @@ Rectangle {
     signal clicked()
     implicitHeight: 34
     implicitWidth: row.implicitWidth + 26
-    radius: 17
+    radius: Theme.r(17)
     readonly property color base: danger ? Theme.red : primary ? Theme.accent : Theme.alpha(Theme.text, 0.08)
     color: ma.containsMouse ? Qt.lighter(base, primary || danger ? 1.1 : 1.6) : base
     readonly property color fg: primary || danger ? Theme.accentFg : Theme.text

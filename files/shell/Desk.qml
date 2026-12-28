@@ -460,7 +460,7 @@ FocusScope {
         if (!picked[n]) choose(n);
         const l = names.map(pathOf);
         card.grabToImage(r => {
-            carrier.Drag.imageSource = r.url; carrier.Drag.mimeData = { "text/uri-list": l.map(uri).join("\r\n") + "\r\n" };
+            carrier.Drag.imageSource = r.url; carrier.Drag.mimeData = { "text/uri-list": l.map(uri) };
             carried = l; carrier.Drag.active = true;   // it starts a moment later, and is over when Drag says so
         }, Qt.size(card.width * 0.6, card.height * 0.6));
     }

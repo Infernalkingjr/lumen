@@ -10,7 +10,7 @@ Rectangle {
     property var n
     property bool popup: false
     implicitHeight: col.implicitHeight + 24
-    radius: Theme.radiusSmall + 4
+    radius: Theme.r(Theme.radiusSmall + 4)
     color: popup ? Theme.alpha(Theme.bg, 0.9) : Theme.alpha(Theme.text, 0.06)
     border.width: popup ? 1 : 0
     border.color: n?.urgency === NotificationUrgency.Critical ? Theme.red : Theme.alpha(Theme.text, 0.08)
@@ -24,10 +24,10 @@ Rectangle {
             Layout.alignment: Qt.AlignTop
             implicitWidth: 36; implicitHeight: 36
             readonly property string src: (/^(\/|file:|image:)/.test(card.n?.image ?? "") ? card.n.image : "") || (card.n?.appIcon ? (Quickshell.iconPath(card.n.appIcon, true) || "") : "")
-            Rectangle { anchors.fill: parent; radius: 10; color: Theme.alpha(Theme.accent, 0.18); visible: pic.src === "" }
+            Rectangle { anchors.fill: parent; radius: Theme.r(10); color: Theme.alpha(Theme.accent, 0.18); visible: pic.src === "" }
             Icon { anchors.centerIn: parent; name: card.n?.symbol || "notifications"; color: card.n?.sticky ? Theme.red : Theme.accent; size: 20; visible: pic.src === "" }
             ClippingRectangle {
-                anchors.fill: parent; radius: 10; color: "transparent"; visible: pic.src !== ""
+                anchors.fill: parent; radius: Theme.r(10); color: "transparent"; visible: pic.src !== ""
                 Image { anchors.fill: parent; source: pic.src; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(72, 72) }
             }
         }
@@ -60,7 +60,7 @@ Rectangle {
                     model: card.n?.actions ?? []
                     Rectangle {
                         required property var modelData
-                        implicitWidth: al.implicitWidth + 22; implicitHeight: 28; radius: 14
+                        implicitWidth: al.implicitWidth + 22; implicitHeight: 28; radius: Theme.r(14)
                         color: am.containsMouse ? Theme.accent : Theme.alpha(Theme.accent, 0.18)
                         Label { id: al; anchors.centerIn: parent; text: parent.modelData.text; font.pixelSize: Theme.px(12)
                                 color: am.containsMouse ? Theme.accentFg : Theme.text }

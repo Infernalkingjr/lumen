@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 // Settings, in groups. The groups are on top, and one shows at a time.
 Item {
     id: page
     readonly property var groups: [
-        { id: "look", name: "Look" }, { id: "island", name: "Island" }, { id: "notifs", name: "Notifications" },
+        { id: "look", name: "Look" }, { id: "style", name: "Style" }, { id: "fonts", name: "Fonts" }, { id: "island", name: "Island" }, { id: "notifs", name: "Notifications" },
         { id: "desktop", name: "Desktop" }, { id: "system", name: "System" }
     ]
 
@@ -21,7 +22,7 @@ Item {
                 id: chip
                 required property var modelData
                 readonly property bool on: chips.value === modelData.v
-                implicitWidth: Math.max(46, t.implicitWidth + 24); implicitHeight: 28; radius: 14
+                implicitWidth: Math.max(46, t.implicitWidth + 24); implicitHeight: 28; radius: Theme.r(14)
                 color: on ? Theme.accent : Theme.alpha(Theme.text, hov.hovered ? 0.12 : 0.06)
                 Label { id: t; anchors.centerIn: parent; text: chip.modelData.name; font.pixelSize: Theme.px(12); font.weight: Font.Medium; color: chip.on ? Theme.accentFg : Theme.text }
                 HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
@@ -37,7 +38,7 @@ Item {
         property string about
         default property alias control: slot.data
         Layout.fillWidth: true
-        implicitHeight: 54; radius: 16
+        implicitHeight: 54; radius: Theme.r(16)
         color: Theme.surface
         border.width: 1; border.color: Theme.alpha(Theme.text, 0.08)
         RowLayout {
@@ -61,7 +62,7 @@ Item {
         function step(by) { const n = Lumen.themes.length; if (n) Prefs.set(key, Lumen.themes[at < 0 ? 0 : (at + by + n) % n].id) }
         IconButton { icon: "chevron_left"; onClicked: tp.step(-1) }
         Rectangle {
-            implicitWidth: 170; implicitHeight: 32; radius: 16
+            implicitWidth: 170; implicitHeight: 32; radius: Theme.r(16)
             color: tp.th?.bg ?? Theme.surface2; border.width: 1; border.color: Theme.alpha(tp.th?.accent !== undefined ? Qt.color(tp.th.accent) : Theme.text, 0.5)
             RowLayout {
                 anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
@@ -106,7 +107,7 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ look: look, island: island, notifs: notifs, desktop: desktop, system: system })[Lumen.settingsGroup] ?? look
+                sourceComponent: ({ look: look, style: style, fonts: fonts, island: island, notifs: notifs, desktop: desktop, system: system })[Lumen.settingsGroup] ?? look
             }
         }
     }
@@ -135,6 +136,30 @@ Item {
         }
     }
     Component {
+        id: style
+        ColumnLayout {
+            spacing: 8
+            Grid {
+                id: styles
+                Layout.fillWidth: true
+                columns: 3; spacing: 8
+                Repeater { model: Prefs.styles; StyleCard { width: (styles.width - 16) / 3 } }
+            }
+            Label { text: Prefs.style === "" ? "Your own mix" : "Change any part of it"; color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 4; Layout.topMargin: 4 }
+            Toggle { key: "original"; icon: "history"; title: "Original menus and music"; about: "Off adds arrows for Wi-Fi, Bluetooth and sound, a bigger music card and bars that follow the sound" }
+            Choice { key: "place"; icon: "swap_vert"; title: "Edge of the screen"; options: [{ v: "top", name: "Top" }, { v: "bottom", name: "Bottom" }] }
+            Choice { key: "side"; icon: "swap_horiz"; title: "Side"; options: [{ v: "left", name: "Left" }, { v: "center", name: "Middle" }, { v: "right", name: "Right" }] }
+            Choice { key: "attach"; icon: "vertical_align_top"; title: "Attached or floating"; about: "Around a MacBook's camera it's always attached"; options: [{ v: false, name: "Floating" }, { v: true, name: "Attached" }] }
+            Choice { key: "corners"; icon: "rounded_corner"; title: "Corners"; options: [{ v: "round", name: "Round" }, { v: "soft", name: "Soft" }, { v: "square", name: "Square" }] }
+            Choice { key: "barSize"; icon: "height"; title: "Height"; options: [{ v: 26, name: "Tiny" }, { v: 30, name: "Small" }, { v: 36, name: "Normal" }, { v: 42, name: "Tall" }] }
+            Choice { key: "ink"; icon: "format_color_fill"; title: "Colour"; about: "Black only in dark themes"; options: [{ v: "theme", name: "Theme" }, { v: "black", name: "Black" }] }
+            Toggle { key: "edge"; icon: "border_style"; title: "Thin outline" }
+            Choice { key: "info"; icon: "info"; title: "What's on it"; about: "Everything adds volume, weather, notifications and brightness"; options: [{ v: "text", name: "Little" }, { v: "icons", name: "Icons" }, { v: "full", name: "Everything" }] }
+            Choice { key: "spaces"; icon: "more_horiz"; title: "Workspaces as"; options: [{ v: "dots", name: "Dots" }, { v: "numbers", name: "Numbers" }] }
+        }
+    }
+    Component { id: fonts; FontPicker {} }
+    Component {
         id: island
         ColumnLayout {
             spacing: 8
@@ -143,8 +168,11 @@ Item {
                 Switch { on: !Lumen.islandHidden; onToggled: Lumen.islandHidden = !Lumen.islandHidden }
             }
             Choice { key: "clock12"; icon: "schedule"; title: "Clock"; options: [{ v: false, name: "24 hours" }, { v: true, name: "12 hours" }] }
+            Toggle { key: "seconds"; icon: "timer"; title: "Seconds" }
+            Toggle { key: "day"; icon: "today"; title: "Day of the week" }
             Toggle { key: "date"; icon: "calendar_today"; title: "Date"; about: "Always, not only when you point at the island" }
             Toggle { key: "workspaces"; icon: "more_horiz"; title: "Workspaces" }
+            Toggle { key: "layout"; icon: "keyboard"; title: "Keyboard language" }
             Toggle { key: "music"; icon: "music_note"; title: "Music"; about: "The cover and the moving bars while something plays" }
             Toggle { key: "network"; icon: "wifi"; title: "Network" }
             Toggle { key: "battery"; icon: "battery_full"; title: "Battery"; visible: Sys.hasBattery }
@@ -165,9 +193,21 @@ Item {
             spacing: 8
             Row_ { icon: "widgets"; title: "Widgets"; Switch { on: Desktop.on; onToggled: Desktop.toggleAll() } }
             Row_ { icon: "dashboard_customize"; title: "Which widgets, and how they look"; PillButton { text: "Change"; onClicked: Lumen.studioTab = "widgets" } }
+            Toggle { key: "dock"; icon: "dock_to_bottom"; title: "Dock"; about: "Pinned and open apps at the bottom. Right-click one to pin it" }
+            Toggle { visible: Prefs.dock; key: "dockHide"; icon: "keyboard_arrow_down"; title: "Hide the dock"; about: "It comes up when you touch the bottom edge" }
+            Choice { visible: Prefs.dock; key: "dockSize"; icon: "photo_size_select_small"; title: "Dock size"; options: [{ v: 36, name: "Small" }, { v: 44, name: "Normal" }, { v: 54, name: "Big" }] }
+            Row_ {
+                visible: Prefs.startHidden.length > 0
+                icon: "visibility_off"; title: "Apps that start hidden"; about: "Click one to take it off the list"
+                Repeater { model: Prefs.startHidden; PillButton { required property string modelData; text: DesktopEntries.heuristicLookup(modelData)?.name ?? modelData; icon: "close"; onClicked: Prefs.flip("startHidden", modelData) } }
+            }
+            Row_ { icon: "swipe_vertical"; title: "Natural scrolling, touchpad"; about: "The page follows your fingers, like on a phone"; Switch { on: Scroll.pad; onToggled: Scroll.flipPad() } }
+            Row_ { icon: "mouse"; title: "Natural scrolling, mouse"; about: "The same for the wheel"; Switch { on: Scroll.mouse; onToggled: Scroll.flipMouse() } }
             Row_ { icon: "coffee"; title: "Stay awake"; about: "The screen doesn't lock or turn off by itself"; Switch { on: Sys.caffeine; onToggled: Sys.setCaffeine(!Sys.caffeine) } }
             Row_ { icon: "nightlight"; title: "Night light"; Switch { on: Sys.nightLight; onToggled: Sys.setNightLight(!Sys.nightLight) } }
             Row_ { icon: "sports_esports"; title: "Game mode"; about: "No blur, animations or widgets, and notifications wait"; Switch { on: Game.on; onToggled: Game.toggle() } }
+            Row_ { icon: "energy_savings_leaf"; title: "Low power"; about: "No blur, animations or moving wallpaper, and your computer's own power saver"; Switch { on: LowPower.on; onToggled: LowPower.toggle() } }
+            Choice { key: "saveAt"; visible: Sys.hasBattery; icon: "battery_saver"; title: "Low power by itself"; about: "At this much battery, until you plug in"; options: [0, 10, 20, 30, 50].map(n => ({ v: n, name: n ? n + "%" : "Never" })) }
         }
     }
     Component {
@@ -177,7 +217,7 @@ Item {
             Component.onCompleted: { if (!Updates.checked) Updates.check(); Updates.askLogin() }
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: up.implicitHeight + 28; radius: 16
+                implicitHeight: up.implicitHeight + 28; radius: Theme.r(16)
                 color: Theme.surface
                 border.width: 1; border.color: Updates.available ? Theme.alpha(Theme.accent, 0.5) : Theme.alpha(Theme.text, 0.08)
                 ColumnLayout {

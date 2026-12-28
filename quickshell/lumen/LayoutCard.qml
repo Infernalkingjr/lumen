@@ -9,7 +9,7 @@ Rectangle {
     property bool naming: false
     signal failed(string why)
     function run(f) { try { f(); failed("") } catch (e) { failed(e.message[0].toUpperCase() + e.message.slice(1)) } }
-    implicitHeight: 74; radius: 16
+    implicitHeight: 74; radius: Theme.r(16)
     color: Theme.surface
     border.width: 1; border.color: current ? Theme.accent : Theme.alpha(Theme.text, ma.containsMouse ? 0.2 : 0.08)
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; enabled: !c.naming; cursorShape: Qt.PointingHandCursor; onClicked: c.run(() => Layouts.use(c.layout.name)) }
@@ -20,7 +20,7 @@ Rectangle {
         readonly property var screen: c.layout.screen ?? [1920, 1080]
         readonly property real part: Math.min(92 / screen[0], 54 / screen[1])
         width: screen[0] * part; height: screen[1] * part
-        radius: 7; color: Theme.alpha(Theme.text, 0.07); clip: true
+        radius: Theme.r(7); color: Theme.alpha(Theme.text, 0.07); clip: true
         Repeater {
             model: Object.values(c.layout.widgets).filter(w => w.on && (w.x !== undefined || w.at))
             Rectangle {

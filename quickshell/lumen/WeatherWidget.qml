@@ -12,7 +12,7 @@ ColumnLayout {
         visible: Weather.ready
         spacing: 12
         Icon { name: Weather.icon(Weather.now?.sky ?? "", Weather.night); size: 38; filled: true; color: Weather.tone(Weather.now?.sky ?? "") }
-        Label { text: Weather.temp; font.family: "Inter Display"; font.pixelSize: 34; font.weight: Font.Bold }
+        Label { text: Weather.temp; font.family: Theme.big; font.pixelSize: Theme.bigPx(34); font.weight: Font.Bold }
         ColumnLayout {
             spacing: 1
             Layout.fillWidth: true

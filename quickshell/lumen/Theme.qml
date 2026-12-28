@@ -27,18 +27,28 @@ Singleton {
     property color magenta: "#bb9af7"
     property color cyan: "#7dcfff"
 
-    readonly property string font: "Inter"
+    readonly property string font: Fonts.use(Prefs.font)
+    readonly property string bar: Fonts.use(Prefs.barFont)                // the closed island
+    readonly property string big: Prefs.bigFont === "Inter" ? "Inter Display" : Fonts.use(Prefs.bigFont) // clocks and big numbers
     readonly property string mono: "JetBrainsMono Nerd Font"
     readonly property string icons: "Material Symbols Rounded"
-    readonly property int radius: 18
+    readonly property int radius: Theme.r(18)
     readonly property int radiusSmall: 12
     readonly property int anim: ms(220)
-    function ms(n) { return Prefs.animations ? n : 0 }                    // how long an animation takes
-    function px(n) { return Math.round(n * Prefs.textSize) }              // text in the island
+    function ms(n) { return Prefs.animations && !LowPower.on ? n : 0 }                    // how long an animation takes
+    readonly property real fontScale: Fonts.scale(Prefs.font) * Prefs.textSize
+    readonly property real barScale: Fonts.scale(Prefs.barFont) * Prefs.textSize
+    readonly property real bigScale: Fonts.scale(Prefs.bigFont)
+    function px(n) { return Math.max(8, Math.round(n * fontScale)) }      // text in the island's menus
+    function barPx(n) { return Math.max(8, Math.round(n * barScale)) }    // text in the closed island
+    function bigPx(n) { return Math.round(n * bigScale) }
+    // how round something is, for the chosen kind of corners
+    function r(n) { return Prefs.corners === "square" ? 0 : Prefs.corners === "soft" ? Math.min(n, 6 + n / 8) : n }
+    readonly property color ground: Prefs.ink === "black" && dark ? "#0b0b0c" : bg   // behind everything in the island
     // the time, in the chosen way. bare: without AM or PM, for the big clocks
-    function time(date, bare) {
-        if (!Prefs.clock12) return Qt.formatDateTime(date, "HH:mm");
-        const s = Qt.formatDateTime(date, "h:mm AP");
+    function time(date, bare, seconds) {
+        if (!Prefs.clock12) return Qt.formatDateTime(date, seconds ? "HH:mm:ss" : "HH:mm");
+        const s = Qt.formatDateTime(date, seconds ? "h:mm:ss AP" : "h:mm AP");
         return bare ? s.split(" ")[0] : s;
     }
 

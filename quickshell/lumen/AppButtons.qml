@@ -13,7 +13,7 @@ Row {
             id: btn
             required property var modelData
             readonly property color fg: ma.containsMouse ? Theme.accentFg : Theme.text
-            implicitHeight: 28; implicitWidth: row.implicitWidth + (modelData.label ? 22 : 12); radius: 14
+            implicitHeight: 28; implicitWidth: row.implicitWidth + (modelData.label ? 22 : 12); radius: Theme.r(14)
             color: ma.containsMouse ? Theme.accent : Theme.alpha(Theme.accent, 0.18)
             Row {
                 id: row
