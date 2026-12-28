@@ -29,7 +29,8 @@ Singleton {
 
     // apps that come with Lumen: does this one have it, is it here, is there a newer one
     readonly property var extras: [
-        { id: "pigeon", name: "Pigeon", icon: "mail", about: "Gmail, calendar, to-do and news in one window" }
+        { id: "pigeon", name: "Pigeon", icon: "mail", about: "Gmail, calendar, to-do and news in one window" },
+        { id: "hum", name: "hum", icon: "music_note", about: "A music player with lyrics, playlists and mixes" }
     ].map(x => Object.assign({ able: false, here: false, fresh: false }, more[x.id] ?? {}, x)).filter(x => x.able)
     property var more: ({})
     property string moreBusy: ""

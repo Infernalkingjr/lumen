@@ -50,6 +50,24 @@ install_pigeon() {
     APP_ONLY=1 PATH=/usr/bin:$PATH "$b/bin/install" >> "$log" 2>&1 || stop "couldn't install it. The details are in $log"
     said="Open it from the launcher and sign in with Gmail."
 }
+install_hum() {
+    need python python-gobject gtk4 libadwaita gstreamer gst-plugins-base gst-plugins-good gst-libav nodejs
+    echo "Getting what hum needs to find music."
+    mkdir -p "$app"
+    # made again when Python has a new version, because it only works with the one it was made with
+    "$app/venv/bin/python" -c 'import yt_dlp' 2>/dev/null || { rm -rf -- "${app:?}/venv"; /usr/bin/python3 -m venv "$app/venv" > "$log" 2>&1 || stop "couldn't set it up. The details are in $log"; }
+    "$app/venv/bin/pip" install --quiet --disable-pip-version-check -U 'yt-dlp[default]' >> "$log" 2>&1 || stop "couldn't download it. Check the internet. The details are in $log"
+    /usr/bin/python3 -c 'import gi
+for n, v in (("Gtk", "4.0"), ("Adw", "1"), ("Gst", "1.0"), ("GstController", "1.0"), ("GdkPixbuf", "2.0")): gi.require_version(n, v)' 2>> "$log" || stop "a part of hum is missing on this computer. The details are in $log"
+    # only hum's own files. The library in data/ is never touched
+    rm -f -- "$app"/hum*.py; rm -rf -- "${app:?}/icons"
+    cp "$src"/hum*.py "$src/style.css" "$app/" && cp -r "$src/icons" "$app/" || stop "couldn't copy hum"
+    mkdir -p "$D/applications" "$D/icons/hicolor/scalable/apps" "$HOME/.local/bin"
+    cp "$src/local.hum.Player.svg" "$D/icons/hicolor/scalable/apps/"
+    printf '%s\n' "[Desktop Entry]" Type=Application Name=Hum "GenericName=Music Player" "Comment=Your music" "Exec=env \"PATH=$HOME/.local/share/mise/shims:$HOME/.local/bin:/usr/local/bin:/usr/bin\" /usr/bin/python3 \"$app/hum.py\"" \
+        Icon=local.hum.Player Terminal=false "Categories=AudioVideo;Audio;Player;" StartupWMClass=local.hum.Player > "$D/applications/local.hum.Player.desktop"
+    said="Open it from the launcher."
+}
 
 case $what in
 install)

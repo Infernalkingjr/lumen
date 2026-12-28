@@ -1,11 +1,6 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "notes": [
-    "Ask: press Super + . and type what you want changed",
-    "Scenes: save your whole desktop and switch with Super + Z",
-    "Lumen Settings, an app of its own, with the computer's settings too",
-    "Alt+Tab with live pictures. Switch it on in Settings, under Desktop",
-    "Draw on screenshots: arrows, boxes, blur and text. Also a switch under Desktop",
-    "Pigeon, an app for Gmail and your calendar, if you want it"
+    "hum comes with Lumen now: a music player with lyrics, playlists and mixes. Press Get to install it"
   ]
 }

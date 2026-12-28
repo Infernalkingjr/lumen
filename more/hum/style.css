@@ -1,0 +1,188 @@
+/* Hum's layout. Colours come from the desktop theme (named colours like
+   @window_bg_color), so Hum matches the rest of the system. This sheet loads
+   above user themes only so that the layout rules below win. */
+@define-color hum_dim alpha(@window_fg_color, 0.6);
+@define-color hum_hover alpha(@window_fg_color, 0.07);
+@define-color hum_selected alpha(@window_fg_color, 0.12);
+/* Fallbacks; hum_theme.py overrides these (and adds the frosted glass). */
+@define-color hum_sidebar_bg shade(@window_bg_color, 0.82);
+@define-color hum_player_bg shade(@window_bg_color, 0.9);
+
+/* ---- window panes ---- */
+.hum-sidebar { background-color: @hum_sidebar_bg; }
+.hum-main { background-color: transparent; }
+headerbar, headerbar:backdrop { background: transparent; border: none; box-shadow: none; }
+.brand-name { font-weight: 700; font-size: 16px; }
+
+.nav, .track-list, .playlist-list { background: transparent; border: none; box-shadow: none; }
+.nav { padding: 4px 10px; }
+.nav row {
+  border-radius: 8px; padding: 8px 12px; margin-bottom: 2px;
+  color: @hum_dim; background: transparent; outline: none; box-shadow: none;
+}
+.nav row:hover { background-color: @hum_hover; color: @window_fg_color; }
+.nav row:selected, .nav row:selected:hover, .nav row:selected:focus {
+  background-color: @hum_selected; color: @window_fg_color;
+}
+.nav row:selected label { font-weight: 700; }
+.side-action { color: @hum_dim; padding: 8px 12px; border-radius: 8px; }
+.side-action:hover { color: @window_fg_color; }
+
+/* ---- page text ---- */
+.page-title { font-size: 26px; font-weight: 700; }
+.page-sub { color: @hum_dim; }
+.section-title { font-size: 18px; font-weight: 700; margin-top: 22px; margin-bottom: 8px; }
+.search-hint { color: @hum_dim; font-size: 15px; }
+.search-big { min-height: 38px; }
+
+/* ---- artwork: plain placeholder until the real cover loads ---- */
+.art { border-radius: 6px; }
+.art.round { border-radius: 999px; }
+.art-fallback { background-color: alpha(@window_fg_color, 0.08); color: @hum_dim; font-weight: 700; }
+.art-text-s { font-size: 16px; }
+.art-text-m { font-size: 24px; }
+.art-text-l { font-size: 52px; }
+
+/* ---- song rows ---- */
+.track-list row { background: transparent; border-radius: 8px; border: none; outline: none; box-shadow: none; }
+.track-list row:hover { background-color: @hum_hover; }
+.track-list row.now-playing { background-color: @hum_selected; }
+.track-list row.now-playing .title { font-weight: 700; }
+.track-list row .subtitle { color: @hum_dim; }
+.track-action { opacity: 0; min-width: 32px; min-height: 32px; }
+.track-list row:hover .track-action,
+.track-list row:focus-within .track-action,
+.track-action:focus, button.like:checked { opacity: 1; }
+
+/* ---- tiles ---- */
+flowboxchild { padding: 0; background: transparent; }
+button.tile { padding: 8px; border-radius: 8px; background: transparent; }
+.tile-wrap:hover button.tile { background-color: @hum_hover; }
+.tile-title { font-weight: 700; margin-top: 6px; }
+.tile-sub { color: @hum_dim; font-size: 13px; }
+.now-playing button.tile { background-color: @hum_selected; }
+.tile-play {
+  min-width: 38px; min-height: 38px; border-radius: 99px;
+  background-color: @accent_bg_color; color: @accent_fg_color; opacity: 0;
+}
+.tile-wrap:hover .tile-play { opacity: 1; }
+button.tile-more {
+  min-width: 28px; min-height: 28px; padding: 0; border-radius: 99px;
+  background-color: alpha(black, 0.6); color: white; opacity: 0;
+}
+.tile-wrap:hover button.tile-more, button.tile-more:focus { opacity: 1; }
+button.follow { font-size: 13px; padding: 2px 12px; }
+
+/* ---- playlists column ---- */
+.playlist-side { background-color: alpha(@window_fg_color, 0.03); border-radius: 10px; padding: 10px; }
+.playlist-list row { border-radius: 8px; padding: 6px; background: transparent; }
+.playlist-list row:hover { background-color: @hum_hover; }
+.playlist-list row:selected { background-color: @hum_selected; }
+.playlist-list row .page-sub { color: @hum_dim; }
+
+/* ---- player bar ---- */
+.player-bar { background-color: @hum_player_bg; padding: 8px 14px; border-top: 1px solid alpha(@window_fg_color, 0.08); }
+.now-title { font-weight: 700; }
+.now-artist { color: @hum_dim; font-size: 13px; }
+.time { color: @hum_dim; font-size: 12px; font-feature-settings: "tnum"; }
+button.transport { min-width: 36px; min-height: 36px; padding: 0; border-radius: 99px; }
+button.skip { font-size: 13px; font-weight: 700; }
+button.play-big {
+  min-width: 42px; min-height: 42px; padding: 0; border-radius: 99px;
+  background-color: @accent_bg_color; color: @accent_fg_color;
+}
+button.play-big image { color: @accent_fg_color; }
+scale.slim trough { min-height: 4px; border-radius: 2px; }
+scale.slim highlight { min-height: 4px; border-radius: 2px; }
+scale.slim slider { min-width: 12px; min-height: 12px; margin: -5px; }
+
+statuspage image { -gtk-icon-size: 64px; opacity: 0.5; }
+
+/* ---- downloads, badges, keys ---- */
+.track-action.is-set { opacity: 1; }
+.badge {
+  min-width: 18px; padding: 0 6px; border-radius: 99px; font-size: 11px; font-weight: 700;
+  background-color: @accent_bg_color; color: @accent_fg_color;
+}
+.download-progress { padding: 10px 14px; border-radius: 8px; background-color: alpha(@window_fg_color, 0.05); }
+.keycap {
+  padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  background-color: alpha(@window_fg_color, 0.1);
+}
+
+/* ---- lyrics ---- */
+.lyrics { padding-top: 160px; padding-bottom: 260px; }
+.lyric-line { font-size: 30px; font-weight: 800; line-height: 1.25; transition: opacity 300ms ease; }
+.lyric-line.future { opacity: 0.4; }
+.lyric-line.past { opacity: 0.55; }
+.lyric-line.current { opacity: 1; }
+.lyric-line.plain { font-size: 22px; font-weight: 700; opacity: 0.85; }
+.lyric-line.future:hover, .lyric-line.past:hover { opacity: 0.8; }
+.lyrics-note { color: @hum_dim; margin-top: 12px; margin-bottom: 8px; }
+
+/* ---- type to the beat ---- */
+.beat-clock { font-size: 20px; font-weight: 700; font-feature-settings: "tnum"; margin-left: 6px; }
+.beat-lines { background: transparent; }
+.beat-lines row { padding: 4px 6px; border-radius: 6px; }
+.beat-stamp { color: @hum_dim; font-size: 12px; font-feature-settings: "tnum"; min-width: 64px; }
+.beat-hint { color: @hum_dim; font-size: 15px; }
+entry.beat-entry { font-size: 22px; min-height: 52px; }
+.beat-delay { font-feature-settings: "tnum"; padding: 0 6px; background-color: alpha(@window_fg_color, 0.06); }
+
+/* ---- wrapped ---- */
+.wrap-card {
+  border-radius: 28px; padding: 30px 30px 32px; color: white;
+  box-shadow: 0 10px 30px alpha(black, 0.35);
+}
+.wrap-intro   { background-image: linear-gradient(160deg, #ff4d8d, #6a3cff); }
+.wrap-minutes { background-image: linear-gradient(160deg, #ff8a1e, #b3002d); }
+.wrap-artist  { background-image: linear-gradient(160deg, #00c6a7, #1e3c8f); }
+.wrap-artists { background-image: linear-gradient(160deg, #ffe259, #ff8f4c); }
+.wrap-song    { background-image: linear-gradient(160deg, #a23cf0, #2b0c8f); }
+.wrap-songs   { background-image: linear-gradient(160deg, #9cf7c4, #2cc5a0); }
+.wrap-clock   { background-image: linear-gradient(160deg, #18324a, #3a6d8c); }
+.wrap-days    { background-image: linear-gradient(160deg, #fc466b, #3f5efb); }
+.wrap-summary { background-image: linear-gradient(160deg, #181818, #3a1c71 70%, #d76d77); }
+.wrap-light { color: #1b1b1b; }
+.wrap-brand { font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: 0.75; }
+.wrap-hint { font-size: 13px; opacity: 0.7; margin-top: 10px; }
+.wrap-lead { font-size: 18px; font-weight: 600; opacity: 0.9; }
+.wrap-body { font-size: 15px; opacity: 0.92; }
+.wrap-big { font-size: 34px; font-weight: 900; line-height: 1.05; }
+.wrap-huge { font-size: 52px; font-weight: 900; line-height: 1.0; }
+.wrap-giant { font-size: 84px; font-weight: 900; line-height: 1.0; font-feature-settings: "tnum"; }
+.wrap-row { padding: 6px 0; }
+.wrap-rank { font-size: 26px; font-weight: 900; min-width: 26px; }
+.wrap-row-title { font-weight: 800; font-size: 16px; }
+.wrap-row-sub { font-size: 13px; opacity: 0.75; }
+.wrap-label { font-size: 12px; font-weight: 700; opacity: 0.7; }
+.wrap-list { font-size: 14px; font-weight: 700; }
+.wrap-stat { font-size: 21px; font-weight: 900; }
+.wrap-card .art-fallback { background-color: alpha(white, 0.2); color: white; }
+.wrap-light .art-fallback { background-color: alpha(black, 0.12); color: #1b1b1b; }
+button.wrap-arrow { min-width: 44px; min-height: 44px; border-radius: 99px; padding: 0; }
+
+/* ---- browse ---- */
+button.genre { border-radius: 10px; padding: 10px 14px; font-size: 16px; font-weight: 800; }
+button.genre:hover { filter: brightness(1.15); }
+button.pill-action.on { background-color: alpha(@accent_bg_color, 0.45); }
+.dj-line { font-size: 18px; font-weight: 600; margin-top: 22px; margin-bottom: 6px; }
+
+/* ---- moving songs ---- */
+.track-list row.dragging { opacity: 0.4; }
+.track-list row.drop-above { box-shadow: inset 0 2px @accent_color; }
+.track-list row.drop-below { box-shadow: inset 0 -2px @accent_color; }
+
+/* ---- folders ---- */
+.playlist-list row.folder { padding: 4px 4px 4px 8px; }
+.playlist-list row.in-folder { margin-left: 14px; }
+
+/* ---- choosing songs ---- */
+.track-list row.picked, .track-list row.picked:hover { background-color: alpha(@accent_bg_color, 0.3); }
+.pick-bar { padding: 6px 14px; background-color: @hum_player_bg; border-top: 1px solid alpha(@window_fg_color, 0.08); }
+
+/* ---- private session ---- */
+button.side-action.private { background-color: @accent_bg_color; color: @accent_fg_color; margin-bottom: 4px; }
+
+/* ---- files for friends ---- */
+.file-text { font-size: 12px; padding: 10px; border-radius: 8px; background-color: alpha(@window_fg_color, 0.05); }

@@ -168,7 +168,7 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
 
-**Pigeon** is an app for Gmail, your calendar, to-do and news. It only installs if you press **Get**.
+**Two more apps** come with it, and only install if you press **Get** in **Studio → Apps**: **Pigeon** for Gmail, your calendar, to-do and news, and **hum**, a music player with lyrics, playlists and mixes.
 
 **Hide a window** and it keeps running, like a music player. Drop files on the island to carry them to another workspace.
 
