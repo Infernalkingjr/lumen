@@ -10,6 +10,7 @@ Item {
     readonly property var tabs: [
         { id: "themes", icon: "palette", label: "Themes" },
         { id: "walls", icon: "image", label: "Wallpapers" },
+        { id: "scenes", icon: "layers", label: "Scenes" },
         { id: "widgets", icon: "widgets", label: "Widgets" },
         { id: "discover", icon: "travel_explore", label: "Discover" },
         { id: "apps", icon: "storefront", label: "Apps" },
@@ -87,7 +88,7 @@ Item {
             Loader {
                 id: page
                 anchors { fill: parent; margins: 14 }
-                source: ({ themes: "ThemesPage.qml", walls: "WallsPage.qml", widgets: "WidgetsPage.qml", discover: "DiscoverPage.qml", apps: "AppsPage.qml", settings: "SettingsPage.qml", keys: "KeysPage.qml" })[Lumen.studioTab]
+                source: ({ themes: "ThemesPage.qml", walls: "WallsPage.qml", widgets: "WidgetsPage.qml", scenes: "ScenesPage.qml", discover: "DiscoverPage.qml", apps: "AppsPage.qml", settings: "SettingsPage.qml", keys: "KeysPage.qml" })[Lumen.studioTab]
                 onLoaded: { opacity = 0; pageIn.restart() }
                 NumberAnimation { id: pageIn; target: page; property: "opacity"; to: 1; duration: Theme.ms(220) }
             }

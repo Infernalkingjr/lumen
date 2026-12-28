@@ -19,7 +19,9 @@ ColumnLayout {
         { id: "arch", label: "Arch", icon: "deployed_code" },
         { id: "flathub", label: "Flathub", icon: "package_2" }
     ]
-    readonly property var picks: [
+    Component.onCompleted: Updates.askMore()
+    readonly property var picks: Updates.extras.map(x => ({ source: "lumen", id: x.id, name: x.name, desc: x.about, installed: x.here })).concat(popular)
+    readonly property var popular: [
         { source: "flathub", id: "org.prismlauncher.PrismLauncher", name: "Prism Launcher", desc: "Minecraft" },
         { source: "flathub", id: "dev.vencord.Vesktop", name: "Vesktop", desc: "Discord, with Vencord" },
         { source: "arch", id: "firefox", name: "Firefox", desc: "Web browser" },
@@ -66,6 +68,8 @@ ColumnLayout {
     }
 
     function cmdFor(p, remove) {
+        if (p.source === "lumen")
+            return "\"$HOME/.local/bin/lumen-more\" " + (remove ? "remove " : "install ") + p.id;
         if (p.source === "flathub")
             return remove ? "flatpak uninstall --user " + p.id : "flatpak install --user flathub " + p.id;
         if (p.source === "aur")
@@ -93,7 +97,7 @@ ColumnLayout {
     }
     Process {
         id: termProc
-        onExited: { flatpakList.running = true; if (root.query) root.search() }
+        onExited: { flatpakList.running = true; Updates.askMore(); if (root.query) root.search() }
     }
 
     // ---------- header ----------
@@ -190,7 +194,7 @@ ColumnLayout {
                     RowLayout {
                         spacing: 8
                         Label { text: row.modelData.name; font.weight: Font.DemiBold; font.pixelSize: Theme.px(14) }
-                        Label { text: row.modelData.source === "flathub" ? "Flathub" : row.modelData.source === "aur" ? "AUR" : (row.modelData.repo ?? "Arch")
+                        Label { text: row.modelData.source === "lumen" ? "Comes with Lumen" : row.modelData.source === "flathub" ? "Flathub" : row.modelData.source === "aur" ? "AUR" : (row.modelData.repo ?? "Arch")
                                 color: Theme.muted; font.pixelSize: Theme.px(11) }
                         Label { text: row.modelData.version ?? ""; color: Theme.muted; font.pixelSize: Theme.px(11); Layout.maximumWidth: 120 }
                     }

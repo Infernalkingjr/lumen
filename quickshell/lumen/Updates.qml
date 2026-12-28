@@ -27,6 +27,16 @@ Singleton {
     function askLogin() { if (!loginLook.running) loginLook.running = true }
     function installLogin() { if (loginBusy) return; loginBusy = true; problem = ""; loginRun.running = true }
 
+    // apps that come with Lumen: does this one have it, is it here, is there a newer one
+    readonly property var extras: [
+        { id: "pigeon", name: "Pigeon", icon: "mail", about: "Gmail, calendar, to-do and news in one window" }
+    ].map(x => Object.assign({ able: false, here: false, fresh: false }, more[x.id] ?? {}, x)).filter(x => x.able)
+    property var more: ({})
+    property string moreBusy: ""
+    function askMore() { Desktop.lookForPigeon(); if (!moreLook.running) moreLook.running = true }
+    function getMore(id) { if (moreBusy) return; moreBusy = id; moreRun.command = [moreTool, "install", id]; moreRun.running = true }
+    readonly property string moreTool: Lumen.home + "/.local/bin/lumen-more"
+
     function check() { if (!look.running && !installing) look.running = true }
     // Lumen is restarted by it, so it runs on its own. If it fails before that, Lumen is still here to say so.
     function install() {
@@ -74,6 +84,18 @@ Singleton {
             const why = loginErr.text.trim().split("\n").find(l => l.startsWith("Stopped: "));
             if (code !== 0 && why) { root.problem = why.slice(9); Quickshell.execDetached(["notify-send", "-a", "Lumen", "The login screen is the same as before", root.problem]) }
         }
+    }
+    Process {
+        id: moreLook
+        command: [root.moreTool, "status"]
+        stdout: StdioCollector { id: moreOut }
+        onExited: { try { root.more = JSON.parse(moreOut.text) } catch (e) {} }
+    }
+    // runs until its terminal is closed, and says there what went wrong
+    Process {
+        id: moreRun
+        onStarted: Lumen.close()
+        onExited: { root.moreBusy = ""; root.askMore() }
     }
     FileView {
         path: Quickshell.shellPath("version.json")

@@ -5,6 +5,7 @@ Item {
     id: s
     property real value: 0.5
     property string icon: "volume_up"
+    property string text: Math.round(value * 100) + "%"
     signal moved(real v)
     signal iconClicked()
     implicitHeight: 34
@@ -29,7 +30,7 @@ Item {
     }
     Label {
         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-        text: Math.round(s.value * 100) + "%"
+        text: s.text
         color: s.value > 0.85 ? Theme.accentFg : Theme.subtext
         font.pixelSize: Theme.px(12); font.features: { "tnum": 1 }
     }

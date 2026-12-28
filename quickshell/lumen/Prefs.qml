@@ -49,6 +49,8 @@ Singleton {
     readonly property string barFont: all.barFont
     readonly property string font: all.font
     readonly property string bigFont: all.bigFont
+    readonly property bool switcher: all.switcher
+    readonly property bool draw: all.draw
     readonly property bool dock: all.dock
     readonly property bool dockHide: all.dockHide
     readonly property int dockSize: all.dockSize
@@ -64,6 +66,9 @@ Singleton {
         save.restart();
     }
     function setStyle(id) { if (loaded) { saved = Rules.restyle(saved, id); save.restart() } }
+    // a scene sets these together: what it doesn't say is as at the start. The rest stays
+    function replace(keys, to) { if (!loaded) return; const s = Object.assign({}, saved); for (const k of keys) delete s[k]; saved = Rules.clean(Object.assign(s, to)); save.restart() }
+    function restore(all) { if (loaded) { saved = Rules.clean(all); save.restart() } }
     function flip(key, app) { set(key, Rules.flip(all[key], app)) }     // an app in or out of a list
     function reset() { if (loaded) { saved = {}; save.restart() } }
 

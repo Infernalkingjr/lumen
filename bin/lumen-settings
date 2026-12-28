@@ -1,0 +1,100 @@
+#!/usr/bin/python3
+"""lumen-settings: what the Settings window needs to know about the computer. Lumen runs this, not you.
+  lumen-settings about              this computer, as JSON
+  lumen-settings apps               which app opens what, and which could
+  lumen-settings app KIND ID        choose one
+  lumen-settings layouts            keyboard layouts there are"""
+import configparser, glob, json, os, re, shutil, subprocess, sys
+
+HOME = os.path.expanduser("~")
+CFG = os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config"
+DATA = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share"] + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") + [HOME + "/.local/share/flatpak/exports/share", "/var/lib/flatpak/exports/share"]
+KINDS = [("browser", "Web pages", ["x-scheme-handler/https", "x-scheme-handler/http", "text/html"]), ("mail", "Email links", ["x-scheme-handler/mailto"]), ("files", "Folders", ["inode/directory"]), ("text", "Text files", ["text/plain"]),
+         ("pictures", "Pictures", ["image/png", "image/jpeg", "image/webp", "image/gif"]), ("video", "Videos", ["video/mp4", "video/x-matroska", "video/webm"]), ("music", "Music files", ["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav"]), ("pdf", "PDFs", ["application/pdf"])]
+
+
+def run(*a):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=8).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def read(path):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read().strip().strip("\0")
+    except OSError:
+        return ""
+
+
+def entries():
+    out = {}
+    for d in DATA:
+        for p in glob.glob(d + "/applications/**/*.desktop", recursive=True):
+            i = os.path.relpath(p, d + "/applications").replace("/", "-")
+            if i in out:
+                continue
+            c = configparser.RawConfigParser(strict=False, interpolation=None); c.optionxform = str
+            try:
+                c.read(p, encoding="utf-8"); e = c["Desktop Entry"]
+            except (configparser.Error, KeyError, UnicodeDecodeError, OSError):
+                continue
+            out[i] = None if e.get("Hidden") == "true" else {"name": e.get("Name", i), "mime": e.get("MimeType", "").split(";"), "hide": e.get("NoDisplay") == "true", "term": "TerminalEmulator" in e.get("Categories", "").split(";")}
+    return {i: e for i, e in out.items() if e}
+
+
+def apps():
+    all_, out = entries(), []
+    for k, name, mimes in KINDS:
+        now = run("xdg-mime", "query", "default", mimes[0])
+        have = [{"id": i, "name": e["name"]} for i, e in all_.items() if mimes[0] in e["mime"] and (not e["hide"] or i == now)]
+        if have:
+            out.append({"id": k, "name": name, "now": now, "list": sorted(have, key=lambda a: a["name"].lower())})
+    if shutil.which("xdg-terminal-exec"):
+        now = next((l.strip() for l in read(CFG + "/xdg-terminals.list").splitlines() if l.strip() and l[0] not in "#-+/"), "").split(":")[0]
+        out.insert(0, {"id": "terminal", "name": "Terminal", "now": now, "list": sorted(({"id": i, "name": e["name"]} for i, e in all_.items() if e["term"] and not e["hide"]), key=lambda a: a["name"].lower())})
+    return out
+
+
+def choose(kind, app):
+    row = next((r for r in apps() if r["id"] == kind), None)
+    if not row or app not in [a["id"] for a in row["list"]]:
+        sys.exit("lumen-settings: no such app")
+    if kind == "terminal":
+        p = CFG + "/xdg-terminals.list"; rest = [l for l in read(p).splitlines() if l.strip() != app]
+        at = next((n for n, l in enumerate(rest) if l.strip() and l[0] != "#"), len(rest)); rest.insert(at, app)
+        with open(p + ".new", "w") as f:
+            f.write("\n".join(rest) + "\n")
+        os.replace(p + ".new", p)
+    else:
+        run("xdg-mime", "default", app, *next(m for k, _, m in KINDS if k == kind))
+
+
+def about():
+    os_ = dict(re.findall(r'^(\w+)="?(.*?)"?$', read("/etc/os-release"), re.M)); dmi = "/sys/class/dmi/id/"
+    maker, model = read(dmi + "sys_vendor"), read(dmi + "product_name") or read("/proc/device-tree/model")
+    cpu = re.search(r"^model name\s*:\s*(.+)$", read("/proc/cpuinfo"), re.M); cpu = cpu[1] if cpu else (re.search(r"^Model name:\s*(.+)$", run("lscpu"), re.M) or ["", ""])[1]
+    kb = int((re.search(r"MemTotal:\s*(\d+)", read("/proc/meminfo")) or [0, 0])[1]); disk = shutil.disk_usage(HOME)
+    gpu = [re.sub(r"^.*?: ", "", l) for l in run("lspci").splitlines() if re.search(r"VGA|3D controller|Display controller", l)]
+    gpu = [(re.search(r"\[(.+?)\]", g) or [0, re.sub(r" \(rev.*", "", g)])[1] for g in gpu]
+    up = int(float((read("/proc/uptime") or "0").split()[0])); bat = next(iter(glob.glob("/sys/class/power_supply/BAT*")), "")
+    full, new = (read(bat + "/energy_full") or read(bat + "/charge_full"), read(bat + "/energy_full_design") or read(bat + "/charge_full_design"))
+    rows = [("Computer", (maker.replace(" Inc.", "") + " " + model).strip()), ("Processor", re.sub(r"\(R\)|\(TM\)| CPU| @.*", "", cpu)), ("Graphics", ", ".join(gpu)), ("Memory", f"{kb / 1048576:.0f} GB" if kb else ""),
+            ("Storage", f"{disk.free / 1e9:.0f} GB free of {disk.total / 1e9:.0f} GB"), ("System", os_.get("PRETTY_NAME", "")), ("Kernel", os.uname().release), ("Hyprland", (re.search(r"v?(\d+\.\d+\.\d+)", run("hyprctl", "version")) or ["", ""])[1]),
+            ("On for", (f"{up // 86400} days " if up >= 172800 else "1 day " if up >= 86400 else "") + f"{up % 86400 // 3600} h {up % 3600 // 60} min")]
+    health = round(100 * int(full) / int(new)) if full.isdigit() and new.isdigit() and int(new) else 0
+    return {"rows": [{"name": n, "text": t} for n, t in rows if t], "health": min(100, health), "cycles": int(read(bat + "/cycle_count") or 0) if bat else 0}
+
+
+def layouts():
+    m = re.search(r"^! layout\n(.*?)\n\n", read("/usr/share/X11/xkb/rules/evdev.lst") + "\n\n", re.S | re.M)
+    return [{"id": a, "name": b.strip()} for a, b in re.findall(r"^\s+(\S+)\s+(.+)$", m[1], re.M) if a != "custom"] if m else []
+
+
+a = sys.argv[1:]
+if a == ["about"]: print(json.dumps(about()))
+elif a == ["apps"]: print(json.dumps(apps()))
+elif a[:1] == ["app"] and len(a) == 3: choose(a[1], a[2]); print(json.dumps(apps()))
+elif a == ["layouts"]: print(json.dumps(layouts()))
+else: sys.exit(__doc__)

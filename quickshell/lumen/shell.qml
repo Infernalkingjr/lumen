@@ -9,8 +9,11 @@ ShellRoot {
     Background {}
     DesktopWidgets {}
     Island {}
+    SceneMorph {}
+    LazyLoader { active: Draw.on; DrawWindow {} }
+    LazyLoader { active: Lumen.settingsOpen; SettingsWindow {} }
     LazyLoader { active: Prefs.dock; Dock {} }
-    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad } // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -28,6 +31,12 @@ ShellRoot {
             if (what === "stop") Focus.stop(); else if (what === "pause") Focus.pause(); else if (what === "resume") Focus.resume();
             else if (Number(what) > 0) Focus.start(Math.round(Number(what))); else Lumen.openMenu("focus");
         }
+        function draw(): void { Draw.start() }
+        function windows(): void { Switcher.step(1); Switcher.stay = true }
+        function ask(): void { Lumen.toggle("ask") }
+        function settings(page: string): void { Lumen.openSettings(page) }
+        function scenes(): void { Lumen.toggle("scenes") }
+        function scene(name: string): void { Scenes.command("use", name, "") }
         function control(): void { Lumen.toggle("control") }
         function hide(): void { Hidden.hideActive() }
         function unhide(): void { Hidden.showLast() }
@@ -58,6 +67,14 @@ ShellRoot {
         target: "settings"
         function read(): string { return JSON.stringify(Settings.read()) }
         function change(key: string, id: string, value: string): string { return Settings.change(key, id, value) }
+        function scene(what: string, name: string, to: string): string { return Scenes.command(what, name, to) }
+        function ask(text: string): string { return Ask.command(text) }
+        function asked(): string { return JSON.stringify({ phase: Ask.phase, say: Ask.say, did: Ask.did.map(a => a.say), found: Ask.found.map(f => f.path), undo: Ask.canUndo }) }
+        // for the tests: the computer's settings
+        function computer(what: string, name: string, value: string): string {
+            if (what === "set") Computer.set(name, JSON.parse(value)); else if (what === "screen") Computer.tryScreen(name, JSON.parse(value)); else if (what === "keep") Computer.keepScreen(); else if (what === "back") Computer.backScreen(); else if (what === "reset") Computer.reset();
+            return JSON.stringify({ saved: Computer.saved, now: Computer.now, trying: Computer.trying !== null });
+        }
         function layout(what: string, name: string, to: string): string { return Layouts.command(what, name, to) }
     }
 

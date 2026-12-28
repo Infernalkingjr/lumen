@@ -27,7 +27,8 @@ omarchy_undo() {
     if inside && [ -z "${LUMEN_SANDBOX:-}" ]; then
         while IFS='=' read -r k v; do [ -n "$v" ] && gsettings set org.gnome.desktop.interface "$k" "$v"; done < "$keep/looks"
     fi
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-omarchy,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
+    drop_more
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-settings,lumen-omarchy,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     inside && hyprctl reload >> "$log" 2>&1
     mv "$keep" "$keep-undone-$(date +%s)"
     say "Done, Omarchy's shell is back. The programs it installed are still there, they do no harm."
@@ -96,6 +97,7 @@ T
         "$HOME/.local/bin/lumen-omarchy" start >> "$log" 2>&1 || die "Lumen didn't start, so Omarchy's shell is still there. To clean up: bash install-lumen.sh --undo"
         echo "  Lumen is running."
     else echo "  Log in to the desktop to see it."; fi
+    offer_more
     cat <<'T'
     Super+Space     apps               Super+Ctrl+A    control centre
     Super+Ctrl+T    themes             Super+Ctrl+W    wallpapers

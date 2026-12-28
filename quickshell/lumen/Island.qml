@@ -110,7 +110,7 @@ Variants {
         // ---------- the island ----------
         readonly property Item current: ({
             compact: compactView, hover: compactView, drop: dropView, osd: osdView, notif: notifView,
-            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, welcome: tourLoader
+            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, scenes: scenesLoader, ask: askLoader, switcher: switchLoader, welcome: tourLoader
         })[mode] ?? compactView
 
         // Attached, the island hangs from the edge like a notch: it reaches `lift` past the edge so the
@@ -539,6 +539,9 @@ Variants {
             PanelSlot { id: powerLoader; name: "power"; mode: win.mode; source: "PowerPanel.qml" }
             PanelSlot { id: overviewLoader; name: "overview"; mode: win.mode; source: "OverviewPanel.qml" }
             PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; source: "WhatsNewPanel.qml" }
+            PanelSlot { id: scenesLoader; name: "scenes"; mode: win.mode; source: "ScenesPanel.qml" }
+            PanelSlot { id: askLoader; name: "ask"; mode: win.mode; source: "AskPanel.qml" }
+            PanelSlot { id: switchLoader; name: "switcher"; mode: win.mode; source: "SwitcherPanel.qml" }
             PanelSlot { id: tourLoader; name: "welcome"; mode: win.mode; source: "WelcomePanel.qml" }
             }
         }

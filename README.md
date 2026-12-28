@@ -160,6 +160,16 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Also in Studio → Settings:** a dock, low power mode and natural scrolling. The other styles add pages for Wi-Fi, Bluetooth and sound, and a bigger music card with lyrics. Lyrics come from [lrclib.net](https://lrclib.net), which gets the song and artist name when you open them.
 
+**Ask for it:** press <kbd>Super</kbd> + <kbd>.</kbd> and type what you want, like "dark and cozy" or "wifi off". Simple things need no AI. The rest uses [Claude Code](https://claude.com/claude-code) or [OpenCode](https://opencode.ai) with your own account. It picks from a fixed list of actions, can't delete anything, and one Undo takes it all back.
+
+**Scenes** keep your whole desktop: theme, wallpaper, widgets, style and open apps. Save one for school and one for games, and switch with <kbd>Super</kbd> + <kbd>Z</kbd>.
+
+**Lumen Settings** is in the launcher. It has Lumen's settings and the computer's: screens, keyboard, mouse, power and default apps.
+
+**Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
+
+**Pigeon** is an app for Gmail, your calendar, to-do and news. It only installs if you press **Get**.
+
 **Hide a window** and it keeps running, like a music player. Drop files on the island to carry them to another workspace.
 
 Type `focus 25` in the launcher to start the focus timer. It counts down in the island, and notifications wait until it's over.
@@ -224,6 +234,8 @@ On a MacBook with a camera notch, the island goes around it and everything it op
 | <kbd>Super</kbd> + <kbd>Space</kbd> | Apps |
 | <kbd>Super</kbd> + <kbd>E</kbd> | Every workspace |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>A</kbd> | Control centre |
+| <kbd>Super</kbd> + <kbd>.</kbd> | Ask |
+| <kbd>Super</kbd> + <kbd>Z</kbd> | Scenes |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>T</kbd> | Themes |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>W</kbd> | Wallpapers |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Clipboard history |

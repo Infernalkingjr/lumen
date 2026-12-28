@@ -60,7 +60,27 @@ copy_lumen() {
     cp -r "$L/files" "$F" && ln -sfn "$F/lumen-map" "$HOME/.local/bin/lumen-map" || die "couldn't copy Lumen Files"
     printf '%s\n' "[Desktop Entry]" Type=Application "Name=Lumen Files" "Comment=Your folders, and a map of all of them" "Exec=env \"PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin\" \"$HOME/.local/bin/lumen-map\" %f" \
         Icon=folder "Categories=Utility;" "Keywords=files;folders;manager;map;" StartupWMClass=lumen-map > "$HOME/.local/share/applications/lumen-map.desktop"
+    # Pigeon and hum aren't installed by this, only kept ready for `lumen-more install`
+    B=$HOME/.local/share/lumen-more; rm -rf -- "${B:?}"; cp -r "$L/more" "$B" || die "couldn't copy Pigeon and hum"
     cp -n "$L"/wallpapers/* "$HOME/Pictures/Wallpapers/" 2>/dev/null
+}
+offer_more() {   # once, and never without someone there to answer
+    [ $yes = 1 ] || [ -e "$keep/more-asked" ] && return
+    touch "$keep/more-asked"; local r a
+    printf '\n  Lumen comes with:\n    Pigeon   Gmail, your calendar, to-do and news\n'
+    [ -d "$HOME/.local/share/lumen-more/hum" ] && printf '    hum      a music player with lyrics, playlists and mixes\n'
+    echo
+    for a in pigeon hum; do
+        [ -e "$HOME/.local/share/$a" ] || [ ! -d "$HOME/.local/share/lumen-more/$a" ] && continue
+        read -rp "Install $a? [y/N] " r </dev/tty
+        [[ $r =~ ^[Yy] ]] || continue
+        "$HOME/.local/bin/lumen-more" install $a </dev/tty || echo "Lumen is fine without it. You can try again later."
+    done
+    echo "You can still get it in Studio, under Apps."
+}
+drop_more() {   # before Lumen's own files go
+    local a; for a in pigeon hum; do [ -f "$HOME/.local/share/$a/lumen-version" ] && "$HOME/.local/bin/lumen-more" remove $a </dev/tty; done
+    rm -rf -- "$HOME/.local/share/lumen-more" "$HOME/.local/bin/lumen-more"
 }
 first_look() {
     [ -f "$C/lumen/state.json" ] || jq -n --arg t $theme --arg w "$HOME/Pictures/Wallpapers/aurora.live.png" '{theme: $t, wallpaper: $w, cursor: "lumen"}' > "$C/lumen/state.json"
@@ -80,7 +100,7 @@ update_only() {
     [ -e "$C/hypr/lumen_rice.lua" ] && die "Lumen is here through Rice Bowl. Nothing was changed"
     [ -z "$(pacman -T "${common[@]}")" ] || exit 3
     unpack
-    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
+    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/bin/lumen-more .local/bin/lumen-ask .local/bin/lumen-settings .local/share/lumen-more .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
     old=$keep/previous; rm -rf -- "${old:?}"; mkdir -p "$old"
     for f in "${ours[@]}"; do [ -e "$HOME/$f" ] && { mkdir -p "$old/$(dirname "$f")"; cp -a "$HOME/$f" "$old/$f" || die "couldn't keep a copy of the old version"; }; done
     onto=0; [ -e "$C/hypr/lumen_omarchy.lua" ] && onto=1
@@ -134,7 +154,8 @@ if [ $undo = 1 ]; then
         [ -e "$C/$f" ] && mkdir -p "$(dirname "$keep/after/$f")" && mv "$C/$f" "$keep/after/$f"
         [ -e "$keep/before/$f" ] && mkdir -p "$(dirname "$C/$f")" && cp -a "$keep/before/$f" "$C/$f"
     done
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
+    drop_more
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-settings,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     icon=$HOME/.local/share/icons/default/index.theme
     grep -qs 'written by `lumen' "$icon" && rm -f -- "$icon"
     mv "$keep" "$keep-undone-$(date +%s)"
@@ -251,6 +272,7 @@ if [ "$was" != sddm.service ]; then
     sudo systemctl set-default graphical.target >> "$log" 2>&1
 fi
 
+offer_more
 say "5/5  Done"
 cat <<'T'
   Restart, then log in. Lumen is already picked; KDE is at the bottom left.

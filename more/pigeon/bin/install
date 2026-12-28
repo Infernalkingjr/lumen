@@ -1,0 +1,32 @@
+#!/bin/sh
+# Installs for this user only; no password needed.
+set -eu
+# With APP_ONLY=1 it leaves out the Claude skill and the login codes service.
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+APP="$HOME/.local/share/pigeon"
+"$ROOT/bin/build"
+mkdir -p "$APP/core/pigeon_core/connectors" "$HOME/.local/bin" "$HOME/.local/share/applications" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps"
+install -m755 "$ROOT/build/pigeon-app" "$ROOT/bin/pigeon" "$APP/"
+install -m644 "$ROOT"/core/pigeon_core/*.py "$APP/core/pigeon_core/"
+install -m644 "$ROOT"/core/pigeon_core/connectors/*.py "$APP/core/pigeon_core/connectors/"
+# Connectors that were taken out of Pigeon.
+for file in "$APP"/core/pigeon_core/connectors/*.py; do
+    [ -e "$ROOT/core/pigeon_core/connectors/${file##*/}" ] || rm -f "$file"
+done
+ln -sfn "$APP/pigeon" "$HOME/.local/bin/pigeon"
+sed "s|@BIN@|$HOME/.local/bin/pigeon|" "$ROOT/share/pigeon.desktop" > "$HOME/.local/share/applications/pigeon.desktop"
+install -m644 "$ROOT/share/pigeon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/"
+if [ -z "${APP_ONLY:-}" ]; then
+    mkdir -p "$HOME/.claude/skills/pigeon"
+    install -m644 "$ROOT/share/SKILL.md" "$HOME/.claude/skills/pigeon/"
+    mkdir -p "$HOME/.config/systemd/user"
+    install -m644 "$ROOT/share/pigeon-codes.service" "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload
+    systemctl --user enable -q pigeon-codes.service
+    systemctl --user restart pigeon-codes.service
+fi
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+gtk-update-icon-cache -qtf "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+echo "Installed. Open Pigeon from the launcher."

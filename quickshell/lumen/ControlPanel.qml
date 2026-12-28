@@ -35,7 +35,7 @@ Item {
                     Label { Layout.fillWidth: true; text: Qt.formatDateTime(new Date(), "dddd"); font.pixelSize: Theme.px(16); font.weight: Font.Bold }
                     Label { Layout.fillWidth: true; text: Qt.formatDateTime(new Date(), "d MMMM yyyy") + "  ·  " + Theme.name; color: Theme.subtext; font.pixelSize: Theme.px(11) }
                 }
-                IconButton { icon: "settings"; onClicked: Lumen.openStudio("settings") }
+                IconButton { icon: "settings"; onClicked: if (Prefs.original) Lumen.openStudio("settings"); else Lumen.openSettings("") }
                 IconButton { icon: "palette"; onClicked: Lumen.openStudio("themes") }
                 IconButton { icon: "lock"; onClicked: { Lumen.close(); Lumen.exec("hyprlock") } }
                 IconButton { icon: "power_settings_new"; iconColor: Theme.red; onClicked: Lumen.toggle("power") }

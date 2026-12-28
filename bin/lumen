@@ -23,6 +23,7 @@
   lumen get [SETTING]        dnd, island, awake, game, lowpower, widgets and apps as JSON
   lumen set SETTING on|off|toggle   (also: widget ID, app ID, places reset, look ID|all LOOK)
   lumen layout               how the widgets sit and look (save|use|delete NAME | rename OLD NEW | undo | list [--json])
+  lumen scene                the whole desktop at once (save|use|delete|share NAME | add FILE | undo | list [--json])
   lumen start                start the shell (what login uses)
   lumen reset                give the cursor and browser colour back (when leaving Lumen)
 
@@ -831,6 +832,177 @@ def download(url):
     print(dest)
 
 
+def set_look(text):
+    """Theme, wallpaper, cursor and lock screen in one go, for a scene. What isn't here any more stays as it is."""
+    try:
+        want = json.loads(text)
+    except ValueError:
+        sys.exit("lumen: that isn't JSON")
+    s, was = load_state(), load_state()
+    if want.get("theme") in DYNAMIC or want.get("theme") in theme_files():
+        s["theme"] = want["theme"]
+    if os.path.isfile(want.get("wallpaper") or "") and want["wallpaper"].lower().endswith(IMG_EXT):
+        s["wallpaper"] = want["wallpaper"]
+    if want.get("cursor") in CURSORS:
+        s["cursor"] = want["cursor"]
+    if want.get("lock") in LOCKS:
+        s["lock"] = want["lock"]
+    save_state(s)
+    if s != was:
+        apply(s)
+    if s["wallpaper"] != was["wallpaper"]:
+        # for the theme list, which can wait
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "wall", "preview"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# ---------- scenes ----------
+def ask_scene(*args):
+    try:
+        return json.loads(ipc("scene", *args, target="settings"))
+    except ValueError:
+        sys.exit("lumen: the shell didn't answer, try again")
+
+
+def share_scene(name):
+    """One file with the look, the wallpaper and the widgets' places. Not the apps, the dock or where the picture was."""
+    import zipfile
+    from PIL import Image
+    s = ask_scene("read", name, "")
+    keep = {k: s[k] for k in ("name", "cursor", "lock", "colours", "widgetsOn", "theme") if k in s}
+    keep["prefs"] = {k: v for k, v in s.get("prefs", {}).items() if k != "dockPins"}
+    if "layout" in s:
+        keep["layout"] = {**s["layout"], "widgets": {k: v for k, v in s["layout"]["widgets"].items() if not k.startswith("app:")}}
+        keep["layout"].pop("mailNames", None)
+    if s.get("theme") not in DYNAMIC and s.get("theme") in theme_files():
+        with open(theme_files()[s["theme"]]) as f:
+            keep["colourTheme"] = {k: v for k, v in json.load(f).items() if k != "made"}
+    r = run(["xdg-user-dir", "DOWNLOAD"])
+    folder = r.stdout.strip() if r else ""
+    if not os.path.isdir(folder) or os.path.realpath(folder) == os.path.realpath(HOME):
+        folder = HOME + "/Downloads"
+    os.makedirs(folder, exist_ok=True)
+    out = f"{folder}/{re.sub(r'[^a-z0-9]+', '-', s['name'].lower()).strip('-') or 'scene'}.lumenscene"
+    path = s.get("wallpaper") or ""
+    live = path.lower().endswith(".live.png")
+    path = path if live else still(path)
+    with zipfile.ZipFile(out + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
+        if os.path.isfile(path):
+            # drawn again, so nothing the camera or a program wrote into the file goes along
+            buf = io.BytesIO()
+            with Image.open(path) as im:
+                if live:
+                    Image.frombytes(im.mode, im.size, im.tobytes()).save(buf, "PNG") if im.mode != "P" else im.convert("RGBA").save(buf, "PNG")
+                else:
+                    im = im.convert("RGB")
+                    im.thumbnail((3840, 3840))
+                    clean = Image.new("RGB", im.size)
+                    clean.paste(im)
+                    clean.save(buf, "JPEG", quality=92)
+            keep["picture"] = "wallpaper.live.png" if live else "wallpaper.jpg"
+            z.writestr(keep["picture"], buf.getvalue())
+        z.writestr("scene.json", json.dumps(keep, ensure_ascii=False))
+    os.replace(out + ".tmp", out)
+    try:
+        subprocess.run(["wl-copy", "--type", "text/uri-list"], input=f"file://{urllib.parse.quote(out)}\r\n", text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    print(out)
+
+
+def add_scene(source):
+    """From a friend, so nothing in it is trusted: the shell checks the settings, the picture is drawn again."""
+    import zipfile
+    from PIL import Image
+    if source == "paste":
+        r = run(["wl-paste", "--type", "text/uri-list"])
+        first = next((l for l in (r.stdout if r else "").splitlines() if l.startswith("file://")), "")
+        source = urllib.parse.unquote(urllib.parse.urlparse(first).path)
+        if not source:
+            sys.exit("lumen: copy a scene's file first")
+    wrong = "lumen: that isn't a scene"
+    try:
+        with zipfile.ZipFile(os.path.expanduser(source)) as z:
+            def part(name, most):
+                if z.getinfo(name).file_size > most:
+                    raise ValueError
+                with z.open(name) as f:
+                    data = f.read(most + 1)
+                if len(data) > most:
+                    raise ValueError
+                return data
+            j = json.loads(part("scene.json", 262144))
+            if not isinstance(j, dict):
+                raise ValueError
+            picture = j.get("picture") if j.get("picture") in ("wallpaper.jpg", "wallpaper.live.png") else None
+            data = part(picture, 60_000_000) if picture else None
+    except (OSError, ValueError, KeyError, RecursionError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        sys.exit(wrong)
+    im = None
+    if data:
+        try:
+            Image.MAX_IMAGE_PIXELS = 80_000_000
+            im = Image.open(io.BytesIO(data), formats=["PNG" if picture.endswith("png") else "JPEG"])
+            if im.width * im.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError
+            im.load()
+        except Exception:
+            sys.exit("lumen: the picture in it is broken")
+    theme = j.pop("colourTheme", None)
+    if theme is not None:
+        try:
+            t = clean_theme(theme)
+        except ValueError as e:
+            sys.exit(f"lumen: {e}")
+        try:
+            with open(theme_files().get(str(j.get("theme")), "")) as f:
+                have = clean_theme(json.load(f)) == t
+        except (OSError, ValueError):
+            have = False
+        if not have:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                save_theme(t)
+            j["theme"] = said.getvalue().strip()
+    j.pop("wallpaper", None)
+    if im:
+        os.makedirs(WALLS, exist_ok=True)
+        base = re.sub(r"[^a-z0-9]+", "-", str(j.get("name", "")).lower()).strip("-")[:40] or "scene"
+        end, n = (".live.png" if picture.endswith("png") else ".jpg"), 1
+        path = f"{WALLS}/{base}{end}"
+        while os.path.exists(path):
+            n += 1
+            path = f"{WALLS}/{base}-{n}{end}"
+        im.save(path, "PNG" if picture.endswith("png") else "JPEG", **({} if picture.endswith("png") else {"quality": 95}))
+        j["wallpaper"] = path
+    for k in ("apps", "picture", "saved", "dnd", "focus"):
+        j.pop(k, None)
+    print(ask_scene("add", json.dumps(j, ensure_ascii=False), "")["name"])
+
+
+def scene(a):
+    as_json = a[-1:] == ["--json"]
+    a = a[:-1] if as_json else a
+    if a in ([], ["list"]):
+        out = ask_scene("list", "", "")
+        for s in [] if as_json else out:
+            print(s["name"] + ("  (in use)" if s["current"] else ""))
+        if as_json:
+            print(json.dumps(out, ensure_ascii=False))
+        return
+    if a[0] == "share" and len(a) > 1:
+        return share_scene(" ".join(a[1:]))
+    if a[0] == "add" and len(a) == 2:
+        return add_scene(a[1])
+    if a[0] in ("save", "use", "delete") and len(a) > 1:
+        out = ask_scene(a[0], " ".join(a[1:]), "")
+    elif a[0] in ("rename", "change") and len(a) == 3:
+        out = ask_scene(*a)
+    elif a == ["undo"]:
+        out = ask_scene("undo", "", "")
+    else:
+        sys.exit("usage: lumen scene [list | save NAME | use NAME | rename OLD NEW | delete NAME | undo | share NAME | add FILE | change NAME look|widgets|apps|others] [--json]")
+    print(json.dumps(out, ensure_ascii=False) if as_json else next(iter(out.values())))
+
+
 # ---------- connected apps ----------
 APPS = LUMEN + "/apps"
 TODO = LUMEN + "/todo.json"
@@ -1063,6 +1235,12 @@ def main(a):
         change(a[1:])
     elif a[:1] == ["layout"]:
         layout(a[1:])
+    elif a[:1] == ["scene"]:
+        scene(a[1:])
+    elif a[:1] == ["look"] and len(a) == 2:
+        set_look(a[1])
+    elif a == ["wall", "preview"]:
+        refresh_dynamic_preview(load_state()["wallpaper"])
     elif a == ["start"]:
         start()
     elif a[:1] == ["reset"]:

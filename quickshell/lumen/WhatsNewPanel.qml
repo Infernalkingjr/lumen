@@ -6,7 +6,7 @@ Item {
     id: root
     implicitWidth: Math.round(440 * Math.max(1, Prefs.textSize))
     implicitHeight: col.implicitHeight + 36
-    Component.onCompleted: Updates.askLogin()
+    Component.onCompleted: { Updates.askLogin(); Updates.askMore() }
 
     ColumnLayout {
         id: col
@@ -29,33 +29,56 @@ Item {
                 }
             }
         }
-        Rectangle {
+        Extra {
             visible: Updates.loginAble
-            Layout.fillWidth: true
-            implicitHeight: login.implicitHeight + 24; radius: Theme.r(16)
-            color: Theme.surface
-            border.width: 1; border.color: Theme.alpha(Theme.text, 0.08)
-            RowLayout {
-                id: login
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 16; rightMargin: 12 }
-                spacing: 12
-                Icon { name: "lock"; size: 20; color: Theme.accent }
-                ColumnLayout {
-                    spacing: 1; Layout.fillWidth: true
-                    Label { text: "Login screen"; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                    Label {
-                        text: Updates.loginHere && !Updates.loginNew ? "You have the newest one" : "Asks for your password in a terminal window"
-                        color: Theme.subtext; font.pixelSize: Theme.px(11); wrapMode: Text.Wrap; Layout.fillWidth: true
-                    }
-                }
-                PillButton {
-                    visible: !Updates.loginHere || Updates.loginNew
-                    text: Updates.loginHere ? "Update" : "Install"; icon: "download"; primary: true
-                    busy: Updates.loginBusy; enabled: !Updates.loginBusy
-                    onClicked: Updates.installLogin()
-                }
+            icon: "lock"; title: "Login screen"
+            about: done ? "You have the newest one" : "Asks for your password in a terminal window"
+            done: Updates.loginHere && !Updates.loginNew; here: Updates.loginHere; busy: Updates.loginBusy
+            onWanted: Updates.installLogin()
+        }
+        Repeater {
+            model: Updates.extras.filter(x => !x.here || x.fresh)
+            Extra {
+                required property var modelData
+                icon: modelData.icon; title: modelData.name
+                about: here ? "There's a new version" : modelData.about
+                here: modelData.here; busy: Updates.moreBusy === modelData.id
+                onWanted: Updates.getMore(modelData.id)
             }
         }
         PillButton { Layout.alignment: Qt.AlignRight; text: "Done"; onClicked: Lumen.close() }
+    }
+
+    // something next to Lumen that can be installed or updated
+    component Extra: Rectangle {
+        id: extra
+        property string icon
+        property string title
+        property string about
+        property bool done
+        property bool here
+        property bool busy
+        signal wanted()
+        Layout.fillWidth: true
+        implicitHeight: inside.implicitHeight + 24; radius: Theme.r(16)
+        color: Theme.surface
+        border.width: 1; border.color: Theme.alpha(Theme.text, 0.08)
+        RowLayout {
+            id: inside
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 16; rightMargin: 12 }
+            spacing: 12
+            Icon { name: extra.icon; size: 20; color: Theme.accent }
+            ColumnLayout {
+                spacing: 1; Layout.fillWidth: true
+                Label { text: extra.title; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                Label { text: extra.about; color: Theme.subtext; font.pixelSize: Theme.px(11); wrapMode: Text.Wrap; Layout.fillWidth: true }
+            }
+            PillButton {
+                visible: !extra.done
+                text: extra.here ? "Update" : "Install"; icon: "download"; primary: true
+                busy: extra.busy; enabled: !extra.busy
+                onClicked: extra.wanted()
+            }
+        }
     }
 }

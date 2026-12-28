@@ -44,6 +44,7 @@ Item {
            { name: "Record an area", comment: "With sound", icon: "screenshot_region", run: () => later(["record", "sound", "area"]) }]
     readonly property var menus: ({
         capture: [{ name: "Screenshot", comment: "An area, a window or the screen", icon: "screenshot_region", run: () => later(["snap"]) },
+                  { name: "Screenshot to draw on", comment: "Arrows, boxes, blur, text", icon: "draw", run: () => Draw.start() },
                   { name: "Screenshot of the whole screen", comment: "", icon: "screenshot_monitor", run: () => later(["snap", "fullscreen"]) },
                   ...recordings,
                   { name: "Copy text from the screen", comment: "", icon: "document_scanner", run: () => later(["ocr"]) },
@@ -128,6 +129,9 @@ Item {
         { name: "Add a task", comment: "To your to-do list", icon: "add_task", run: () => Lumen.openMenu("task") },
         { name: "Reminders", comment: "Set one or see them", icon: "alarm", run: () => Lumen.openMenu("reminder") },
         { name: "Focus timer", comment: "Counts down in the island, notifications wait", icon: "timer", run: () => Lumen.openMenu("focus") },
+        { name: "Settings", comment: "Lumen and your computer", icon: "settings", run: () => Lumen.openSettings("") },
+        { name: "Ask", comment: "Type what you want and it happens", icon: "chat", run: () => Lumen.toggle("ask") },
+        { name: "Scenes", comment: "Switch your whole desktop at once", icon: "layers", run: () => Lumen.toggle("scenes") },
         { name: "Widgets", comment: "On the wallpaper", icon: "widgets", run: () => Lumen.openStudio("widgets") },
         { name: "Projects", comment: "Open one in a terminal", icon: "folder_code", run: () => Lumen.openMenu("project") },
         { name: "Hide this window", comment: "It keeps running. Click it in the island to bring it back", icon: "visibility_off", run: () => { Lumen.close(); Hidden.hideActive() } },
@@ -204,10 +208,12 @@ Item {
             .map(t => ({ kind: "win", data: { name: t.title || t.wayland?.appId || "Window", comment: Hidden.isHidden(t) ? "Hidden. Enter brings it back" : "Open on workspace " + (t.workspace?.name ?? "?"),
                                               icon: DesktopEntries.heuristicLookup(t.wayland?.appId ?? "")?.icon ?? t.wayland?.appId ?? "", address: t.address } }));
         const cmds = q === "" ? [] : commands.filter(x => x.name.toLowerCase().includes(q)).map(x => ({ kind: "cmd", data: x }));
+        const scenes = q.length < 2 ? [] : Scenes.list.filter(s => s.name.toLowerCase().includes(q) || ("scene " + s.name.toLowerCase()).startsWith(q)).slice(0, 6)
+            .map(s => ({ kind: "cmd", data: { name: s.name, comment: "Scene", icon: "layers", run: () => { try { Scenes.use(s.name) } catch (e) {} } } }));
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
         const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));
         const focus = FocusRules.typed(q);   // "focus 40"
-        return [...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
+        return [...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...scenes, ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
     }
 
     function launch(r, other) {   // other: Shift is down

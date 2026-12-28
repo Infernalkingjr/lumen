@@ -7,6 +7,7 @@ import Quickshell.Bluetooth
 ColumnLayout {
     id: page
     signal back()
+    property bool alone: false       // a page in the Settings window
     spacing: 8
     readonly property var hub: Bluetooth.defaultAdapter
     readonly property bool on: hub?.enabled ?? false
@@ -26,6 +27,7 @@ ColumnLayout {
         else { after = d; d.pair() }
     }
     SubPage {
+        hasBack: !page.alone
         title: "Bluetooth"; on: page.on; busy: page.hub?.discovering ?? false
         about: !page.hub ? "No Bluetooth found" : !page.on ? "Off" : "Put a new device in pairing mode and it shows up here"
         onBack: page.back(); onToggled: if (page.hub) page.hub.enabled = !page.hub.enabled

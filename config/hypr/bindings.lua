@@ -107,6 +107,8 @@ bind("SHIFT + PRINT",          "Screenshot (whole screen)", DO .. "screenshot sc
 bind("SUPER + CTRL + ALT + C", "Screenshot (pick an area)", DO .. "screenshot area")
 bind("SUPER + CTRL + C",       "Capture menu", QS .. "menu capture")
 bind("ALT + PRINT",            "Start / stop screen recording", QS .. "menu record")
+bind("SUPER + Z",              "Scenes", QS .. "scenes")
+bind("SUPER + period",              "Ask", QS .. "ask")
 bind("SUPER + CTRL + R",       "Reminders", QS .. "menu reminder")
 bind("SUPER + N",              "Add a task", QS .. "menu task")
 bind("SUPER + CTRL + ALT + R", "Reminders", QS .. "menu reminder")

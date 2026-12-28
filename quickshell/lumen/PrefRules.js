@@ -7,6 +7,8 @@ const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date:
                 original: true, place: "top", side: "center", attach: true, corners: "round", barSize: 36, ink: "theme", edge: false,
                 info: "icons", spaces: "dots", seconds: false, day: false, layout: false,
                 barFont: "Inter", font: "Inter", bigFont: "Inter",
+                // Alt+Tab with pictures, and the Print key for drawing on it
+                switcher: false, draw: false,
                 // the dock, and hidden windows
                 dock: false, dockHide: false, dockSize: 44, dockPins: [], startHidden: [] };
 const LISTS = { textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],

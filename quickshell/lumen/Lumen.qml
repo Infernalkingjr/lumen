@@ -13,11 +13,17 @@ Singleton {
     readonly property string wallDir: home + "/Pictures/Wallpapers"
     readonly property string thumbDir: home + "/.cache/lumen/thumbs"
 
-    property string panel: ""          // launcher | studio | control | power | overview | whatsnew | welcome | ""
+    property string panel: ""          // launcher | studio | control | power | overview | scenes | ask | switcher | whatsnew | welcome | ""
     property string launcherStart: ""  // what the launcher opens with: ";" clipboard, ":" emoji
     property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project | focus
     property string studioTab: "themes" // themes | walls | widgets | discover | apps | settings | keys
     property string settingsGroup: "look" // look | style | fonts | island | notifs | desktop | system
+    // the Settings window, and the page it's on: one of Studio's or Settings' groups, or the computer's
+    property bool settingsOpen: false
+    property string settingsPage: "look"
+    property string settingsFind: ""
+    function openSettings(page) { close(); if (page) settingsPage = page; settingsFind = ""; if (settingsOpen) settingsRaise(); settingsOpen = true }
+    signal settingsRaise()
     property string wallpaper: ""
     property string themeId: ""
     property var themes: []

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pigeon
+Comment=Gmail and calendar in one window
+Comment[ko]=Gmail과 캘린더를 한 창에서
+Exec=@BIN@ open %u
+Icon=pigeon
+Terminal=false
+Categories=Office;Email;Calendar;
+StartupWMClass=pigeon

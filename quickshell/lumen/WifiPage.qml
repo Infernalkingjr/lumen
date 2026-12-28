@@ -7,6 +7,7 @@ import Quickshell.Networking
 ColumnLayout {
     id: page
     signal back()
+    property bool alone: false       // a page in the Settings window
     spacing: 8
     readonly property var dev: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var nets: (dev?.networks.values ?? []).filter(n => n.name).sort((a, b) => (b.connected - a.connected) || (b.known - a.known) || (b.signalStrength - a.signalStrength))
@@ -27,6 +28,7 @@ ColumnLayout {
     }
 
     SubPage {
+        hasBack: !page.alone
         title: "Wi-Fi"; on: Networking.wifiEnabled
         about: !page.dev ? "No Wi-Fi card found" : !Networking.wifiEnabled ? "Off" : page.nets.length ? "" : "Looking for networks"
         busy: Networking.wifiEnabled && page.nets.length === 0 && page.dev !== null

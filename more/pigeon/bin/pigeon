@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs Pigeon from the project folder, or from where bin/install put it.
+HERE="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)"
+CORE="$HERE/../core"; [ -d "$CORE" ] || CORE="$HERE/core"
+export PYTHONPATH="$CORE" PYTHONDONTWRITEBYTECODE=1 PYTHONSAFEPATH=1
+exec /usr/bin/python3 -c 'from pigeon_core.cli import main; main()' "$@"

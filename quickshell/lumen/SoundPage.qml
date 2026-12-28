@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 ColumnLayout {
     id: page
     signal back()
+    property bool alone: false       // a page in the Settings window
     spacing: 8
     readonly property var nodes: Pipewire.nodes.values.filter(n => n.audio)
     readonly property var outs: nodes.filter(n => n.isSink && !n.isStream)
@@ -17,7 +18,7 @@ ColumnLayout {
     function pic(n) { const s = (title(n) + n.name).toLowerCase(); return /headphone|headset|airpod|buds|bluez/.test(s) ? "headphones" : /hdmi|displayport/.test(s) ? "tv" : "speaker" }
     function appName(n) { const p = n.properties ?? {}; return p["application.name"] || p["application.process.binary"] || n.description || n.name }
 
-    SubPage { title: "Sound"; hasSwitch: false; onBack: page.back() }
+    SubPage { hasBack: !page.alone; title: "Sound"; hasSwitch: false; onBack: page.back() }
     component Head: Label { font.pixelSize: Theme.px(11); color: Theme.subtext; Layout.leftMargin: 6; Layout.topMargin: 4 }
     Flickable {
         Layout.fillWidth: true

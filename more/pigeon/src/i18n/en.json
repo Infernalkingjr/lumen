@@ -1,0 +1,62 @@
+{
+ "%n finished tasks removed.": {
+  "one": "%n finished task removed.",
+  "other": "%n finished tasks removed."
+ },
+ "Show %n finished": {
+  "one": "Show %n finished",
+  "other": "Show %n finished"
+ },
+ "%n more": {
+  "one": "%n more",
+  "other": "%n more"
+ },
+ "%n new emails": {
+  "one": "%n new email",
+  "other": "%n new emails"
+ },
+ "%n found": {
+  "one": "%n found",
+  "other": "%n found"
+ },
+ "Sorting, %n senders left": {
+  "one": "Sorting, %n sender left",
+  "other": "Sorting, %n senders left"
+ },
+ "%n watched pages changed": {
+  "one": "%n watched page changed",
+  "other": "%n watched pages changed"
+ },
+ "%n added": {
+  "one": "%n added",
+  "other": "%n added"
+ },
+ "%n feeds didn't answer.": {
+  "one": "%n feed didn't answer.",
+  "other": "%n feeds didn't answer."
+ },
+ "%n emails are hidden": {
+  "one": "%n email is hidden",
+  "other": "%n emails are hidden"
+ },
+ "%n more hidden by tags": {
+  "one": "%n more hidden by tags",
+  "other": "%n more hidden by tags"
+ },
+ "AI looks at %n senders again. Tags you picked stay.": {
+  "one": "AI looks at %n sender again. Tags you picked stay.",
+  "other": "AI looks at %n senders again. Tags you picked stay."
+ },
+ "%n emails are back": {
+  "one": "%n email is back",
+  "other": "%n emails are back"
+ },
+ "After %n days": {
+  "one": "After %n day",
+  "other": "After %n days"
+ },
+ "Reminder after %n days without a reply": {
+  "one": "Reminder after %n day without a reply",
+  "other": "Reminder after %n days without a reply"
+ }
+}

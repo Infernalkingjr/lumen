@@ -7,13 +7,14 @@ RowLayout {
     property string title
     property string about
     property bool hasSwitch: true
+    property bool hasBack: true
     property bool on: false
     property bool busy: false
     signal back()
     signal toggled()
     Layout.fillWidth: true
     spacing: 8
-    IconButton { icon: "arrow_back"; onClicked: head.back() }
+    IconButton { visible: head.hasBack; icon: "arrow_back"; onClicked: head.back() }
     ColumnLayout {
         spacing: 0; Layout.fillWidth: true
         Label { text: head.title; font.pixelSize: Theme.px(16); font.weight: Font.Bold; Layout.fillWidth: true }

@@ -1,0 +1,36 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Main.qml</file>
+        <file>Btn.qml</file>
+        <file>Icon.qml</file>
+        <file>IconBtn.qml</file>
+        <file>Sheet.qml</file>
+        <file>SheetItem.qml</file>
+        <file>Field.qml</file>
+        <file>Picker.qml</file>
+        <file>MailPage.qml</file>
+        <file>ReaderPane.qml</file>
+        <file>MailWeb.qml</file>
+        <file>NewsPage.qml</file>
+        <file>PopularFeeds.qml</file>
+        <file>TodoPage.qml</file>
+        <file>Phone.qml</file>
+        <file>Keypad.qml</file>
+        <file>CallBar.qml</file>
+        <file>TalkView.qml</file>
+        <file>CallsPage.qml</file>
+        <file>ComposePane.qml</file>
+        <file>CalendarPage.qml</file>
+        <file>DrivePage.qml</file>
+        <file>EventCard.qml</file>
+        <file>SearchCard.qml</file>
+        <file>LifePage.qml</file>
+        <file>ConnectionsPage.qml</file>
+        <file>Toggle.qml</file>
+        <file>Welcome.qml</file>
+        <file>AiPicker.qml</file>
+        <file>i18n/en.json</file>
+        <file>i18n/ko.json</file>
+        <file>i18n/ko-engine.json</file>
+    </qresource>
+</RCC>

@@ -15,17 +15,26 @@ Singleton {
     property var appsOff: []         // connected apps the user switched off
     property bool covered: false     // set by DesktopWidgets: windows hide the wallpaper
 
-    readonly property var builtin: [
+    // Pigeon is an app of its own. Without it, its widgets aren't there.
+    property bool pigeon: false
+    function lookForPigeon() { bird.reload() }
+    FileView { id: bird; path: Lumen.home + "/.local/bin/pigeon"; blockLoading: true; printErrors: false; onLoaded: root.pigeon = true; onLoadFailed: root.pigeon = false }
+    readonly property var fromPigeon: ["calendar", "news", "mail"]
+    readonly property var builtin: made.filter(w => pigeon || !fromPigeon.includes(w.id))
+    readonly property var made: [
         { id: "clock",    icon: "schedule",       name: "Clock",       about: "Time and date" },
+        { id: "calendar", icon: "calendar_month", name: "Calendar",    about: "Today and tomorrow, from Pigeon" },
         { id: "todo",     icon: "checklist",      name: "To-do",       about: "A short list you can tick off" },
         { id: "music",    icon: "music_note",     name: "Now playing", about: "Whatever is playing" },
         { id: "stats",    icon: "monitoring",     name: "System",      about: "Processor, memory, heat" },
         { id: "weather",  icon: "partly_cloudy_day", name: "Weather",  about: "Today and the week, for a town you type in" },
         { id: "month",    icon: "date_range",     name: "Month",       about: "A small month calendar" },
+        { id: "news",     icon: "newspaper",      name: "News",        about: "The feeds you follow in Pigeon" },
+        { id: "mail",     icon: "mail",           name: "Mail",        about: "Unread mail in your Pigeon inbox" },
         { id: "photo",    icon: "image",          name: "Photo",       about: "A picture, or a folder of them" },
         { id: "shortcuts", icon: "apps",          name: "Shortcuts",   about: "Apps you pick" },
     ]
-    readonly property var extra: ["weather", "month", "news", "mail", "phone", "birthdays", "photo", "shortcuts", "smp", "calls"]   // off until switched on
+    readonly property var extra: ["calendar", "weather", "month", "news", "mail", "phone", "birthdays", "photo", "shortcuts", "smp", "calls"]   // off until switched on
     // how a widget can look. Apps' widgets only have the first one
     readonly property var looks: [
         { id: "card", name: "Card" }, { id: "bare", name: "Bare" }, { id: "glass", name: "Glass" }, { id: "tile", name: "Tile" }, { id: "board", name: "Board" }
