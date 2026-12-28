@@ -26,6 +26,9 @@ ClippingRectangle {
         source: !sk.scene.wallpaper || !Scenes.has(sk.scene, "look") ? "" : sk.named ? Lumen.thumb(sk.scene.wallpaper) + (Lumen.thumbsVersion ? "#" + Lumen.thumbsVersion : "")
               : Lumen.wallKind(sk.scene.wallpaper) === "video" ? "" : "file://" + sk.scene.wallpaper
     }
+    // its moving wallpaper, while the mouse is on it
+    property bool playing: false
+    Loader { anchors.fill: parent; active: sk.playing && Lumen.wallKind(sk.scene.wallpaper ?? "") === "live"; sourceComponent: WallLayer { path: sk.scene.wallpaper; decode: Qt.size(480, 270) } }
     // widgets
     Repeater {
         model: Scenes.has(sk.scene, "widgets") && sk.scene.widgetsOn ? Object.values(sk.scene.layout.widgets).filter(w => w.on && (w.x !== undefined || w.at)) : []

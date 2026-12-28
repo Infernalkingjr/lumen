@@ -44,7 +44,7 @@ Singleton {
     function world() {
         return { themes: Lumen.themes, theme: Lumen.themeId, walls: wallNames, wall: Lumen.wallpaper.split("/").pop(), style: Prefs.style, prefs: Prefs.all, dayTheme: Prefs.dayTheme, nightTheme: Prefs.nightTheme,
                  fonts: [...new Set([...Fonts.own.map(f => f.family), ...Fonts.installed])], widgets: Desktop.all.map(w => ({ id: w.id, name: w.name, on: Desktop.isOn(w.id), look: Desktop.look(w.id) })), looks: Desktop.looks.map(l => l.id),
-                 layouts: Layouts.list.map(l => l.name), scenes: Scenes.list.map(s => s.name), apps: DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({ id: e.id, name: e.name })), windows: windows(),
+                 layouts: Layouts.list.map(l => l.name), scenes: Scenes.all.map(s => s.name), apps: DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({ id: e.id, name: e.name })), windows: windows(),
                  volume: Math.round(Sys.volume * 100), hasBrightness: Sys.hasBrightness, brightness: Math.round(Sys.brightness * 100), on: switches(), player: player !== null, random: Math.random() };
     }
     // what Enter would do right away, while it's typed

@@ -4,15 +4,15 @@ import QtQuick.Layouts
 // Super+Z: the scenes in a row. Arrows and Enter, the number keys, or a click.
 Item {
     id: root
-    property int picked: Math.max(0, Scenes.list.findIndex(s => s.name === Scenes.current))
-    readonly property int count: Scenes.list.length
+    property int picked: Math.max(0, Scenes.all.findIndex(s => Scenes.isNow(s)))
+    readonly property int count: Scenes.all.length
     readonly property int shown: Math.min(4, count)
     readonly property int cell: 236
     implicitWidth: count ? shown * cell + 28 : 380
     implicitHeight: count ? row.height + 28 : empty.implicitHeight + 40
     focus: true
     Component.onCompleted: { forceActiveFocus(); Lumen.makeThumbs(); row.positionViewAtIndex(picked, ListView.Contain) }
-    function go(i) { if (i >= 0 && i < count) { try { Scenes.use(Scenes.list[i].name) } catch (e) {} } }
+    function go(i) { if (i >= 0 && i < count) { try { Scenes.use(Scenes.all[i].name) } catch (e) {} } }
     Keys.onPressed: e => {
         const by = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Tab]: 1, [Qt.Key_Backtab]: -1 }[e.key];
         if (by !== undefined && count) picked = (picked + by + count) % count;
@@ -37,7 +37,7 @@ Item {
         visible: root.count > 0
         x: 14; y: 14; width: parent.width - 28; height: 178
         orientation: ListView.Horizontal; clip: true; boundsBehavior: Flickable.StopAtBounds
-        model: Scenes.list
+        model: Scenes.all
         currentIndex: root.picked
         highlightMoveDuration: Theme.ms(180)
         delegate: Item {
@@ -53,7 +53,7 @@ Item {
                 border.width: cell.on ? 2 : 0; border.color: Theme.accent
                 Behavior on color { ColorAnimation { duration: Theme.anim } }
             }
-            SceneSketch { id: sk; scene: cell.modelData; x: 14; y: 14; width: parent.width - 28; height: 120 }
+            SceneSketch { id: sk; scene: cell.modelData; playing: cell.on; x: 14; y: 14; width: parent.width - 28; height: 120 }
             RowLayout {
                 anchors { left: sk.left; right: sk.right; top: sk.bottom; topMargin: 7; leftMargin: 2; rightMargin: 2 }
                 Label { text: cell.modelData.name; font.weight: Font.DemiBold; Layout.fillWidth: true }

@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import "SceneRules.js" as Rules
 import "LayoutRules.js" as Names
+import "ReadyScenes.js" as Ready
 
 // Scenes: the whole desktop saved as one thing, in ~/.config/lumen/scenes.json, and switched to in one go.
 // Nothing is ever closed: windows that don't belong are put with the hidden ones, and undo brings them back.
@@ -18,6 +19,23 @@ Singleton {
     property var beforeList: null    // or the list before a change to it
     property string current: ""      // the last one switched to
     readonly property bool busy: phase !== ""
+    // the ones that come with Lumen, and the desktop from before one of them: that's always kept
+    readonly property var made: Ready.scenes(Lumen.wallDir)
+    readonly property var offers: made.filter(r => Names.find(list, r.name) < 0 && !gone.includes(r.wallpaper))
+    // someone can delete a wallpaper, and then its scene isn't there either
+    property var gone: []
+    Process {
+        id: look4; running: true
+        command: ["sh", "-c", 'for f; do [ -s "$f" ] || printf "%s\\n" "$f"; done', "sh", ...root.made.map(r => r.wallpaper)]
+        stdout: StdioCollector { onStreamFinished: { const l = text.split("\n").filter(f => f); if (JSON.stringify(l) !== JSON.stringify(root.gone)) root.gone = l } }
+    }
+    Connections { target: Lumen; function onThumbsVersionChanged() { look4.running = true } }
+    property var mine: null
+    readonly property string mineName: "Your own desktop"
+    readonly property var inReady: made.find(r => isNow(r)) ?? null
+    readonly property var all: [...(inReady && mine ? [mine] : []), ...list, ...offers]
+    function isNow(s) { return s.ready ? s.theme === Lumen.themeId && s.wallpaper === Lumen.wallpaper : s.name === current && !inReady }
+    function find(name) { const n = Names.clean(name).toLowerCase(); return n === mineName.toLowerCase() && mine ? mine : list.find(s => s.name.toLowerCase() === n) ?? offers.find(s => s.name.toLowerCase() === n) ?? list[at(name)] }
 
     function ready() { if (!loaded || !Desktop.loaded || !Prefs.loaded) throw new Error("still starting, try again"); if (busy) throw new Error("still switching") }
     function at(name) { const i = Names.find(list, name); if (i < 0) throw new Error("no scene called " + (Names.clean(name).slice(0, 60) || "that")); return i }
@@ -88,7 +106,12 @@ Singleton {
     }
     function use(name) {
         ready();
-        const s = list[at(name)];
+        let s = find(name);
+        if (s.ready) {
+            if (!inReady) { const m = snap(mineName); delete m.dnd; mine = Rules.scene(m); store(list) }
+            // from one to the next: the cursor someone picked themselves, not the last scene's
+            s = Ready.dressed(s, Prefs.saved, inReady && mine ? mine.cursor : Lumen.cursorId);
+        }
         begin(s, () => { current = s.name; undoing = "Switched to " + s.name });
         return s.name;
     }
@@ -209,7 +232,7 @@ Singleton {
     function store(l) {
         if (bad.trim()) { aside.path = Lumen.home + "/.config/lumen/scenes-unreadable-" + Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss") + ".json"; aside.setText(bad) }
         bad = ""; list = l;
-        const out = JSON.stringify({ scenes: l }, null, 2) + "\n";
+        const out = JSON.stringify(mine ? { scenes: l, mine: mine } : { scenes: l }, null, 2) + "\n";
         wrote = [out, ...wrote].slice(0, 20); wroteAt = Date.now();
         file.setText(out);
     }
@@ -217,6 +240,7 @@ Singleton {
     function command(what, name, to) {
         try {
             if (what === "list") return JSON.stringify(list.map(s => ({ name: s.name, saved: s.saved, current: s.name === current, apps: s.apps.map(a => a.app), off: s.off, others: s.others })));
+            if (what === "ready") return JSON.stringify(offers.map(s => ({ name: s.name, about: s.about, current: isNow(s) })));
             if (what === "read") return JSON.stringify(list[at(name)]);
             const done = what === "save" ? save(name) : what === "use" ? use(name) : what === "rename" ? rename(name, to) : what === "delete" ? remove(name) : what === "undo" ? undo()
                 : what === "add" ? add(name) : what === "change" && ["look", "widgets", "apps", "others"].includes(to) ? change(name, to) : null;
@@ -244,7 +268,7 @@ Singleton {
         onLoaded: {
             const t = text();
             if (Date.now() - root.wroteAt < 3000 && root.wrote.includes(t)) return;
-            try { const l = Rules.read(t); if (JSON.stringify(l) !== JSON.stringify(root.list)) { root.list = l; root.undoing = "" } root.bad = "" }
+            try { const l = Rules.read(t); if (JSON.stringify(l) !== JSON.stringify(root.list)) { root.list = l; root.undoing = "" } root.mine = Rules.mine(t); root.bad = "" }
             catch (e) { root.bad = t || " "; console.warn("lumen: bad scenes.json", e) }
             root.loaded = true;
         }

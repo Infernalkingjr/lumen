@@ -1,6 +1,8 @@
 {
-  "version": "1.5.2",
+  "version": "1.6.0",
   "notes": [
-    "Pigeon (Gmail and calendar) and hum (music) now install by themselves after an update. Remove one and it stays gone"
+    "Eight ready-made scenes, each with its own moving wallpaper, colours, fonts and widgets. Press Super+Z",
+    "Your own desktop is always kept, so you can go back",
+    "Eight new themes and wallpapers to use on their own"
   ]
 }

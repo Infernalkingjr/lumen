@@ -55,6 +55,8 @@ function read(text) {
     }
     return out;
 }
+// the desktop someone had before a scene that comes with Lumen
+function mine(text) { try { const m = JSON.parse(text).mine; return m ? scene(Object.assign({}, m, { apps: [], off: [] })) : null } catch (e) { return null } }
 const has = (s, p) => !s.off.includes(p) && (p === "look" ? s.theme !== undefined : p === "widgets" ? s.layout !== undefined : s.apps.length > 0);
 
 // ---------- windows ----------

@@ -27,6 +27,8 @@ Flickable {
                 font.pixelSize: Theme.px(12); wrapMode: Text.Wrap; Layout.fillWidth: true }
         OptionRow { visible: Scenes.undoing !== ""; icon: "history"; text: Scenes.undoing
                     PillButton { text: "Undo"; icon: "undo"; onClicked: page.run(() => Scenes.undo()) } }
+        OptionRow { visible: Scenes.inReady !== null && Scenes.mine !== null; icon: "home"; text: Scenes.mineName
+                    PillButton { text: "Go back"; icon: "undo"; primary: true; onClicked: page.run(() => Scenes.use(Scenes.mineName)) } }
         GridLayout {
             Layout.fillWidth: true
             columns: 2; columnSpacing: 10; rowSpacing: 10
@@ -35,6 +37,17 @@ Flickable {
                 SceneCard { required property var modelData; scene: modelData; onRun: f => page.run(f); Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.maximumWidth: 999 }
             }
             Item { visible: Scenes.list.length === 1; Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.maximumWidth: 999 }
+        }
+        Label { visible: Scenes.offers.length > 0; text: "Ready to use"; font.pixelSize: Theme.px(17); font.weight: Font.Bold; Layout.topMargin: 10; Layout.fillWidth: true }
+        Label { visible: Scenes.offers.length > 0; text: "Each has its own colours, moving wallpaper, fonts and widgets. Your windows stay where they are, and your own desktop is kept."
+                color: Theme.subtext; font.pixelSize: Theme.px(12); wrapMode: Text.Wrap; Layout.fillWidth: true }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2; columnSpacing: 10; rowSpacing: 10
+            Repeater {
+                model: Scenes.offers
+                ReadyCard { required property var modelData; scene: modelData; onRun: f => page.run(f); Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.maximumWidth: 999 }
+            }
         }
     }
 }

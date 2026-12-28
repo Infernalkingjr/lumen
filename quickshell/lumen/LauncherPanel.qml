@@ -208,7 +208,7 @@ Item {
             .map(t => ({ kind: "win", data: { name: t.title || t.wayland?.appId || "Window", comment: Hidden.isHidden(t) ? "Hidden. Enter brings it back" : "Open on workspace " + (t.workspace?.name ?? "?"),
                                               icon: DesktopEntries.heuristicLookup(t.wayland?.appId ?? "")?.icon ?? t.wayland?.appId ?? "", address: t.address } }));
         const cmds = q === "" ? [] : commands.filter(x => x.name.toLowerCase().includes(q)).map(x => ({ kind: "cmd", data: x }));
-        const scenes = q.length < 2 ? [] : Scenes.list.filter(s => s.name.toLowerCase().includes(q) || ("scene " + s.name.toLowerCase()).startsWith(q)).slice(0, 6)
+        const scenes = q.length < 2 ? [] : Scenes.all.filter(s => s.name.toLowerCase().includes(q) || ("scene " + s.name.toLowerCase()).startsWith(q)).slice(0, 6)
             .map(s => ({ kind: "cmd", data: { name: s.name, comment: "Scene", icon: "layers", run: () => { try { Scenes.use(s.name) } catch (e) {} } } }));
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
         const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));

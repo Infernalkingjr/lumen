@@ -164,6 +164,10 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Scenes** keep your whole desktop: theme, wallpaper, widgets, style and open apps. Save one for school and one for games, and switch with <kbd>Super</kbd> + <kbd>Z</kbd>.
 
+**Eight come with it:** Campfire, Koi Pond, Orbit, Ink Wash, Overworld, Blueprint, Rainy Window and Phosphor. Each has its own colours, moving wallpaper, fonts and widgets. Your windows stay where they are, and your own desktop is kept, so you can always go back.
+
+<div align="center"><img src="assets/scenes.webp" width="820" alt="The eight scenes that come with Lumen"/></div>
+
 **Lumen Settings** is in the launcher. It has Lumen's settings and the computer's: screens, keyboard, mouse, power and default apps.
 
 **Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
