@@ -1,12 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "notes": [
-    "Lumen looks the same as before. New styles and fonts are in Settings, if you want them",
-    "Hide a window with Super+M and it keeps running. Super+Alt+M brings it back",
-    "Low power mode, which can also turn on by itself",
-    "Natural scrolling switches for the touchpad and the mouse",
-    "A dock, off until you turn it on",
-    "Drop files on the island and drag them out somewhere else",
-    "In the new styles: pages for Wi-Fi, Bluetooth and sound, and a bigger music card with lyrics"
+    "Pill and Chill float on a MacBook with a camera notch, instead of sticking to the top edge"
   ]
 }

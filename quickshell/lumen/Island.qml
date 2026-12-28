@@ -44,15 +44,15 @@ Variants {
         readonly property var notch: ({
             "3024x1964": [74, 410], "3456x2234": [74, 410], "2560x1664": [64, 366], "2880x1864": [64, 366]
         })[Prefs.place === "bottom" ? "" : (hyprMon?.width ?? 0) + "x" + (hyprMon?.height ?? 0)] ?? null
-        // where it is, and whether it grows out of the edge or floats. Around a camera it always grows out
+        // where it is, and whether it grows out of the edge or floats. Floating around a camera, it stays closer to the edge
         readonly property bool bottom: Prefs.place === "bottom"
-        readonly property bool attached: Prefs.attach || notch !== null
-        readonly property int away: attached ? 0 : 6      // between a floating island and the edge
+        readonly property bool attached: Prefs.attach
+        readonly property int away: attached ? 0 : notch ? 4 : 6      // between a floating island and the edge
         readonly property int notchH: notch ? Math.ceil(notch[0] / (hyprMon.scale || 1)) : 0
         readonly property int notchW: notch ? Math.ceil(notch[1] / (hyprMon.scale || 1)) : 0
         readonly property int bar: Math.max(Prefs.barSize, notchH)   // height of the closed island
         // the closed island goes around the notch, everything else starts below it
-        readonly property int inset: mode === "compact" || mode === "hover" ? 0 : notchH
+        readonly property int inset: mode === "compact" || mode === "hover" ? 0 : Math.max(0, notchH - away)
 
         function showOsd(kind) { osdKind = kind; osdTimer.restart() }
         Timer { id: osdTimer; interval: 1600; onTriggered: win.osdKind = "" }

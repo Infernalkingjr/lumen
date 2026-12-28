@@ -149,7 +149,7 @@ Item {
             Toggle { key: "original"; icon: "history"; title: "Original menus and music"; about: "Off adds arrows for Wi-Fi, Bluetooth and sound, a bigger music card and bars that follow the sound" }
             Choice { key: "place"; icon: "swap_vert"; title: "Edge of the screen"; options: [{ v: "top", name: "Top" }, { v: "bottom", name: "Bottom" }] }
             Choice { key: "side"; icon: "swap_horiz"; title: "Side"; options: [{ v: "left", name: "Left" }, { v: "center", name: "Middle" }, { v: "right", name: "Right" }] }
-            Choice { key: "attach"; icon: "vertical_align_top"; title: "Attached or floating"; about: "Around a MacBook's camera it's always attached"; options: [{ v: false, name: "Floating" }, { v: true, name: "Attached" }] }
+            Choice { key: "attach"; icon: "vertical_align_top"; title: "Attached or floating"; options: [{ v: false, name: "Floating" }, { v: true, name: "Attached" }] }
             Choice { key: "corners"; icon: "rounded_corner"; title: "Corners"; options: [{ v: "round", name: "Round" }, { v: "soft", name: "Soft" }, { v: "square", name: "Square" }] }
             Choice { key: "barSize"; icon: "height"; title: "Height"; options: [{ v: 26, name: "Tiny" }, { v: 30, name: "Small" }, { v: 36, name: "Normal" }, { v: 42, name: "Tall" }] }
             Choice { key: "ink"; icon: "format_color_fill"; title: "Colour"; about: "Black only in dark themes"; options: [{ v: "theme", name: "Theme" }, { v: "black", name: "Black" }] }
