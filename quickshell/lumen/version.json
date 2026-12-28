@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "notes": [
-    "hum comes with Lumen now: a music player with lyrics, playlists and mixes. Press Get to install it"
+    "Pigeon (Gmail and calendar) and hum (music) now install by themselves after an update. Remove one and it stays gone"
   ]
 }

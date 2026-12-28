@@ -98,6 +98,13 @@ Singleton {
         onStarted: Lumen.close()
         onExited: { root.moreBusy = ""; root.askMore() }
     }
+    // after an update the apps that come with Lumen are put in by themselves. It says which one it's at
+    Process {
+        id: moreAuto
+        command: [root.moreTool, "auto"]
+        stdout: SplitParser { onRead: l => { if (l.startsWith("busy ")) root.moreBusy = l.slice(5) } }
+        onExited: { root.moreBusy = ""; root.askMore() }
+    }
     FileView {
         path: Quickshell.shellPath("version.json")
         printErrors: false               // the project folder has none
@@ -125,6 +132,7 @@ Singleton {
             const p = root.show; root.show = "";
             Quickshell.execDetached(["rm", "-f", Lumen.home + "/.cache/lumen/whats-new", Lumen.home + "/.cache/lumen/welcome"]);
             Lumen.panel = p;
+            if (p === "whatsnew" && !root.moreBusy) moreAuto.running = true;
         }
     }
     FileView {

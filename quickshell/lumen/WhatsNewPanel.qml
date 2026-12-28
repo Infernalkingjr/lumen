@@ -41,8 +41,8 @@ Item {
             Extra {
                 required property var modelData
                 icon: modelData.icon; title: modelData.name
-                about: here ? "There's a new version" : modelData.about
-                here: modelData.here; busy: Updates.moreBusy === modelData.id
+                about: busy ? "Installing it now. You can close this" : here ? "There's a new version" : modelData.about
+                here: modelData.here; busy: Updates.moreBusy === modelData.id; wait: Updates.moreBusy !== ""
                 onWanted: Updates.getMore(modelData.id)
             }
         }
@@ -58,6 +58,7 @@ Item {
         property bool done
         property bool here
         property bool busy
+        property bool wait       // another one is being installed
         signal wanted()
         Layout.fillWidth: true
         implicitHeight: inside.implicitHeight + 24; radius: Theme.r(16)
@@ -76,7 +77,7 @@ Item {
             PillButton {
                 visible: !extra.done
                 text: extra.here ? "Update" : "Install"; icon: "download"; primary: true
-                busy: extra.busy; enabled: !extra.busy
+                busy: extra.busy; enabled: !extra.busy && !extra.wait
                 onClicked: extra.wanted()
             }
         }

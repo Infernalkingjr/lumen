@@ -168,7 +168,7 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
 
-**Two more apps** come with it, and only install if you press **Get** in **Studio → Apps**: **Pigeon** for Gmail, your calendar, to-do and news, and **hum**, a music player with lyrics, playlists and mixes.
+**Two more apps** come with it, **Pigeon** for Gmail, your calendar, to-do and news, and **hum**, a music player with lyrics, playlists and mixes. The installer asks about them, and an update puts them in by itself. Remove one with `lumen-more remove pigeon` or `hum` and it stays gone.
 
 **Hide a window** and it keeps running, like a music player. Drop files on the island to carry them to another workspace.
 

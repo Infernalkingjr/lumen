@@ -3,7 +3,9 @@
 #   lumen-more status              for each: is it here, and does this Lumen come with a newer one, as JSON
 #   lumen-more install pigeon|hum  install it, or the newer one. Asks for your password if a program is missing
 #   lumen-more remove pigeon|hum   take it off again
-# status is for Lumen itself. The other two run in a terminal: without one, they open it.
+#   lumen-more auto                after an update: puts in what isn't here yet and updates what is, without asking.
+#                                  Not one that was removed, or that got a no in Lumen's installer
+# status and auto are for Lumen itself. The other two run in a terminal: without one, they open it.
 set -uo pipefail
 D=$HOME/.local/share; what=${1:-help}; id=${2:-}; mkdir -p "$HOME/.cache/lumen"
 stop() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -11,6 +13,16 @@ of() {   # of ID: where everything of it is
     src=$D/lumen-more/$1; app=$D/$1; mark=$app/lumen-version; log=$HOME/.cache/lumen/$1.log
     case $1 in pigeon) name=Pigeon main=$app/pigeon-app ;; hum) name=hum main=$app/hum.py ;; *) return 1 ;; esac
 }
+seen=$HOME/.config/lumen/more-seen      # the ones auto had its turn with
+wants() {   # wants ID: the programs it can't do without
+    case $1 in
+    pigeon) echo qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland libsecret python gcc make
+        # something has to keep the sign-in safe: KDE's wallet does it too
+        busctl --user list --acquired --activatable 2>/dev/null | grep -q '^org.freedesktop.secrets ' || echo gnome-keyring ;;
+    hum) echo python python-gobject gtk4 libadwaita gstreamer gst-plugins-base gst-plugins-good gst-libav nodejs ;;
+    esac
+}
+saw() { mkdir -p "${seen%/*}"; grep -qsx "$1" "$seen" || echo "$1" >> "$seen"; }
 need() {   # need PROGRAM...: only what's missing. Updating the system is a separate thing
     mapfile -t miss < <(pacman -T "$@"); [ ${#miss[@]} = 0 ] && return
     echo "$name needs: ${miss[*]}"; echo "Type your login password if it asks. You won't see it while you type."
@@ -25,10 +37,35 @@ status() {
     jq -cn --arg i "$1" --argjson a $able --argjson h $have --argjson n $new '{($i): {able: $a, here: $h, fresh: $n}}'
 }
 
+auto() {
+    local self a jobs=("$@") ok=() bad=() miss=
+    self=$(readlink -f "$0")
+    if [ ${#jobs[@]} = 0 ]; then
+        for a in pigeon hum; do
+            of $a; [ -f "$src/build-id" ] || continue
+            if [ -f "$main" ]; then [ -f "$mark" ] && ! cmp -s "$mark" "$src/build-id" && jobs+=($a)
+            elif ! grep -qsx $a "$seen" && [ ! -e "$D/lumen-install/more-asked" ]; then jobs+=($a); fi
+        done
+        [ ${#jobs[@]} = 0 ] && return
+        for a in "${jobs[@]}"; do miss+=$(pacman -T $(wants $a)); done
+        if [ -n "$miss" ]; then   # that asks for a password
+            foot -a lumen-more -T "Apps for Lumen" bash -c 'l="${*:2}"; l=${l/pigeon hum/Pigeon and hum}; echo "Next: ${l/pigeon/Pigeon} for Lumen. Some programs are missing for that."; echo "Close this window if you don'"'"'t want that."; echo; "$1" auto "${@:2}"; echo; read -rp "Press Enter to close this. "' "$self" "$self" "${jobs[@]}"
+            for a in "${jobs[@]}"; do saw $a; done; return
+        fi
+    fi
+    for a in "${jobs[@]}"; do
+        of $a; saw $a; if [ -t 1 ]; then printf '\n%s\n' "$name"; else echo "busy $a"; fi
+        if LUMEN_NO_TERMINAL=1 "$self" install $a; then ok+=("$name"); else bad+=("$name"); fi
+    done
+    [ ${#ok[@]} = 0 ] || notify-send -a Lumen "Ready: $(printf '%s, ' "${ok[@]}" | sed 's/, $//')" "Open it from the launcher"
+    [ ${#bad[@]} = 0 ] || notify-send -a Lumen "Didn't install: $(printf '%s, ' "${bad[@]}" | sed 's/, $//')" "You can try again in Studio, under Apps"
+}
+
 case $what in
+auto) auto "${@:2}"; exit ;;
 status) { status pigeon; status hum; } | jq -cs add; exit ;;
 install|remove) of "$id" || stop "it's pigeon or hum" ;;
-*) sed -n '2,6p' "$0"; exit 1 ;;
+*) sed -n '2,8p' "$0"; exit 1 ;;
 esac
 if [ ! -t 0 ] && [ -z "${LUMEN_NO_TERMINAL:-}" ]; then
     term=(foot -a lumen-more -T "$name"); command -v foot >/dev/null || term=(xdg-terminal-exec)
@@ -36,10 +73,8 @@ if [ ! -t 0 ] && [ -z "${LUMEN_NO_TERMINAL:-}" ]; then
 fi
 
 install_pigeon() {
-    local want=(qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland libsecret python gcc make) b code
-    # something has to keep the sign-in safe: KDE's wallet does it too
-    busctl --user list --acquired --activatable 2>/dev/null | grep -q '^org.freedesktop.secrets ' || want+=(gnome-keyring)
-    need "${want[@]}"
+    local b code
+    need $(wants pigeon)
     echo "Building Pigeon. This takes a minute or two."
     b=$HOME/.cache/lumen/pigeon-build; rm -rf -- "${b:?}"; cp -r "$src" "$b" || stop "couldn't copy Pigeon"
     trap 'rm -rf -- "$HOME/.cache/lumen/pigeon-build"' EXIT
@@ -51,7 +86,7 @@ install_pigeon() {
     said="Open it from the launcher and sign in with Gmail."
 }
 install_hum() {
-    need python python-gobject gtk4 libadwaita gstreamer gst-plugins-base gst-plugins-good gst-libav nodejs
+    need $(wants hum)
     echo "Getting what hum needs to find music."
     mkdir -p "$app"
     # made again when Python has a new version, because it only works with the one it was made with
@@ -89,5 +124,5 @@ remove)
         rm -f -- "$app"/hum*.py "$app/style.css" "$mark" "$D/applications/local.hum.Player.desktop" "$D/icons/hicolor/scalable/apps/local.hum.Player.svg"
         rm -rf -- "${app:?}/venv" "${app:?}/icons" "${app:?}/__pycache__"; rmdir "$app" 2>/dev/null
     fi
-    echo "$name is gone." ;;
+    saw "$id"; echo "$name is gone." ;;
 esac

@@ -37,7 +37,7 @@ ColumnLayout {
             "sorting=" + sorting, "order=desc", "topRange=1M", "atleast=1920x1080",
             "ratios=16x9,16x10", "page=" + page
         ];
-        const xhr = new XMLHttpRequest();
+        const xhr = asking = new XMLHttpRequest();
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
             loading = false;
@@ -51,6 +51,8 @@ ColumnLayout {
         xhr.open("GET", "https://wallhaven.cc/api/v1/search?" + params.join("&"));
         xhr.send();
     }
+    property var asking: null        // closed before the answer: nobody is there to get it
+    Component.onDestruction: if (asking) { asking.onreadystatechange = () => {}; asking.abort() }
     Component.onCompleted: search(true)
 
     RowLayout {
