@@ -48,10 +48,14 @@ Singleton {
         const first = open?.messages?.[0];
         if (first) send({ do: "chat", id: at.id, before: first.id }, a => { if (!a.error && a.id === open?.id) open = Object.assign({}, open, { messages: a.messages.concat(open.messages), more: a.more }) });
     }
-    function say(text, done) {
-        if (!text.trim() || sending || !at) return;
+    // Excalidraw boards: the link is long, so it's shown as a card
+    function boards(text) { return text.match(/https:\/\/excalidraw\.com\/#(?:room=[0-9a-f]{20}|json=[\w-]{5,40}),[\w-]{22}(?![\w-])/g) ?? [] }
+    function wordsOf(text) { let t = text; for (const b of boards(text)) t = t.replace(b, ""); return boards(text).length ? t.trim() : text }
+    function openBoard(url) { if (boards(url)[0] === url) { Lumen.close(); Quickshell.execDetached(["xdg-open", url]) } }
+    function say(text, done, board) {
+        if (!(text.trim() || board) || sending || !at) return;
         sending = true; error = "";
-        send({ do: at.what === "chat" ? "say" : "reply", id: at.id, text: text }, a => { sending = false; if (a.error) error = a.error; else { done(); load() } });
+        send({ do: at.what === "chat" ? "say" : "reply", id: at.id, text: text, board: board === true }, a => { sending = false; if (a.error) error = a.error; else { done(); load(); if (a.board) openBoard(a.board) } });
     }
     function remove(id) { send({ do: "delete", id: at.id, message: id }, a => { if (a.error) error = a.error; else load() }) }
     function findPeople() { send({ do: "people" }, a => { if (a.error) error = a.error; else people = a.people }) }
@@ -162,7 +166,7 @@ Singleton {
     function when(t) { const d = new Date(t * 1000), today = d.toDateString() === new Date().toDateString(); return (today ? "" : Qt.formatDate(d, "d MMM") + ", ") + Theme.time(d) }
     function command(what, arg) {
         if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down });
-        if (what === "chat" || what === "thread") show(what, Number(arg)); else if (what === "say") say(arg, () => {}); else if (what === "connect") connect(); else if (what === "disconnect") disconnect();
+        if (what === "chat" || what === "thread") show(what, Number(arg)); else if (what === "say") say(arg, () => {}); else if (what === "draw") say(arg, () => {}, true); else if (what === "connect") connect(); else if (what === "disconnect") disconnect();
         else if (what === "window") windowOpen = !windowOpen; else if (what === "tab") tab = arg; else return "what?";
         return "ok";
     }

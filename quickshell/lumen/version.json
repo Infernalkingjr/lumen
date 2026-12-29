@@ -1,6 +1,7 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "notes": [
-    "hum comes first when it's open, and stays in the island while it's paused"
+    "Draw together: the pencil in a forum chat starts an Excalidraw board for everyone in it",
+    "Excalidraw links in chats and threads show up as cards"
   ]
 }

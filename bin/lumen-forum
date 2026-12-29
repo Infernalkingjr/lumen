@@ -244,7 +244,7 @@ def do(t, j):
     if what == "people":
         return ask("/api/v1/people", token=t)
     if what in ("say", "reply"):
-        return ask(f"/api/v1/{'chats' if what == 'say' else 'threads'}/{i}/say", {"body": str(j.get("text", ""))}, t)
+        return ask(f"/api/v1/{'chats' if what == 'say' else 'threads'}/{i}/say", {"body": str(j.get("text", "")), **({"board": "1"} if j.get("board") else {})}, t)
     if what == "delete":
         return ask(f"/api/v1/chats/{i}/delete", {"id": int(j["message"])}, t)
     if what == "start":

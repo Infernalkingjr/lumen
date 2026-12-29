@@ -151,6 +151,7 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property bool own: flow.chat && modelData.own === true
+                        readonly property var cards: Forum.boards(modelData.text)
                         readonly property bool again: flow.chat && flow.model[index + 1]?.by === modelData.by
                         width: flow.width; implicitHeight: bub.height + (again ? 0 : 6)
                         HoverHandler { id: over }
@@ -159,7 +160,7 @@ Item {
                             id: bub
                             y: m.again ? 0 : 6
                             x: m.own ? m.width - width - 8 : 38
-                            width: flow.chat ? Math.min(Math.max(words.implicitWidth, who.visible ? who.implicitWidth : 0) + 24, m.width * 0.76) : m.width - 48
+                            width: flow.chat ? Math.min(Math.max(words.visible ? words.implicitWidth : 0, m.cards.length ? 230 : 0, who.visible ? who.implicitWidth : 0) + 24, m.width * 0.76) : m.width - 48
                             height: col.implicitHeight + 14; radius: Theme.r(14)
                             color: m.own ? Theme.accent : Theme.alpha(Theme.text, 0.08)
                             Column {
@@ -168,8 +169,31 @@ Item {
                                 Label { id: who; visible: !m.own && !m.again; text: m.modelData.by + (flow.chat ? "" : "  " + Forum.when(m.modelData.made)); color: Theme.subtext; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold; width: Math.min(implicitWidth, parent.width) }
                                 TextEdit {
                                     id: words
-                                    width: parent.width; readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; text: m.modelData.text
+                                    width: parent.width; readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; text: Forum.wordsOf(m.modelData.text); visible: text !== ""
                                     color: m.own ? Theme.accentFg : Theme.text; font.family: Theme.font; font.pixelSize: Theme.px(13); selectionColor: m.own ? Theme.bg : Theme.accent; selectedTextColor: m.own ? Theme.text : Theme.accentFg
+                                }
+                                Repeater {
+                                    model: m.cards
+                                    Rectangle {
+                                        id: card
+                                        required property string modelData
+                                        readonly property bool live: modelData.includes("#room=")
+                                        width: Math.min(230, col.width); height: 50; radius: Theme.r(12)
+                                        color: Theme.alpha(m.own ? Theme.accentFg : Theme.accent, cardHov.hovered ? 0.26 : 0.16)
+                                        readonly property color ink: m.own ? Theme.accentFg : Theme.text
+                                        RowLayout {
+                                            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                                            spacing: 10
+                                            Icon { name: "draw"; size: 22; color: m.own ? Theme.accentFg : Theme.accent }
+                                            ColumnLayout {
+                                                spacing: 0; Layout.fillWidth: true
+                                                Label { text: card.live ? "Drawing board" : "Drawing"; color: card.ink; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                                Label { text: "Open in the browser"; color: card.ink; opacity: 0.75; font.pixelSize: Theme.px(11); Layout.fillWidth: true }
+                                            }
+                                        }
+                                        HoverHandler { id: cardHov; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: Forum.openBoard(card.modelData) }
+                                    }
                                 }
                                 Label { visible: (m.modelData.pics ?? 0) > 0; text: (m.modelData.pics === 1 ? "A picture" : m.modelData.pics + " pictures") + ". Open it in the browser"; color: Theme.accent; font.pixelSize: Theme.px(11); TapHandler { onTapped: Forum.browse("/t/" + Forum.at.id) } }
                             }
@@ -193,7 +217,7 @@ Item {
                     border.width: box.activeFocus ? 1 : 0; border.color: Theme.alpha(Theme.accent, 0.6)
                     Flickable {
                         id: scroll
-                        anchors { fill: parent; leftMargin: 14; rightMargin: 44; topMargin: 11; bottomMargin: 11 }
+                        anchors { fill: parent; leftMargin: 14; rightMargin: 76; topMargin: 11; bottomMargin: 11 }
                         contentHeight: box.contentHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
                         TextEdit {
                             id: box
@@ -201,13 +225,14 @@ Item {
                             color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.px(14); selectionColor: Theme.accent; selectedTextColor: Theme.accentFg; selectByMouse: true
                             onCursorRectangleChanged: { if (cursorRectangle.y < scroll.contentY) scroll.contentY = cursorRectangle.y; else if (cursorRectangle.y + cursorRectangle.height > scroll.contentY + scroll.height) scroll.contentY = cursorRectangle.y + cursorRectangle.height - scroll.height }
                             onTextChanged: if (Forum.error) Forum.error = ""
-                            function go() { const p = root.place; Forum.say(text, () => { Forum.drafts[p] = ""; if (root && root.place === p) box.text = "" }) }
+                            function go(board) { const p = root.place; Forum.say(text, () => { Forum.drafts[p] = ""; if (root && root.place === p) box.text = "" }, board === true) }
                             Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else go() }
                             Keys.onEnterPressed: go()
                             Keys.onEscapePressed: { if (root.inWindow) Forum.windowOpen = false; else Lumen.close() }
                             Label { visible: !box.text; text: Forum.at?.what === "thread" ? "Reply" : "Message " + (root.now?.name ?? ""); color: Theme.muted; font.pixelSize: box.font.pixelSize; width: box.width }
                         }
                     }
+                    Icon { anchors { right: parent.right; bottom: parent.bottom; rightMargin: 43; bottomMargin: 11 } name: "draw"; size: 19; color: drawHov.hovered ? Theme.accent : Theme.subtext; TapHandler { onTapped: box.go(true) } HoverHandler { id: drawHov; cursorShape: Qt.PointingHandCursor } }
                     Icon { anchors { right: parent.right; bottom: parent.bottom; margins: 11 } name: "send"; size: 19; filled: true; color: box.text.trim() && !Forum.sending ? Theme.accent : Theme.muted; TapHandler { onTapped: box.go() } HoverHandler { cursorShape: Qt.PointingHandCursor } }
                 }
             }
