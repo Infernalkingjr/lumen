@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
-import Quickshell.Services.Mpris
 import Quickshell.Services.SystemTray
 
 // Quick settings, music and notifications. Lives inside the island.
@@ -20,7 +19,7 @@ Item {
         }
         Component.onCompleted: { page = Lumen.controlPage; Lumen.controlPage = ""; Sys.readBrightness(); Sys.readNet() }
 
-        readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+        readonly property var player: Play.player
 
         ColumnLayout {
             id: col

@@ -3,7 +3,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
-import Quickshell.Services.Mpris
 import "AskRules.js" as Rules
 import "PrefRules.js" as PrefRules
 
@@ -22,7 +21,7 @@ Singleton {
     property var ai: ({ list: [], use: "" })
     readonly property string aiName: ai.list.find(a => a.id === ai.use)?.name ?? ""
     readonly property string tool: Lumen.home + "/.local/bin/lumen-ask"
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+    readonly property var player: Play.player
 
     // the panel opened: fresh facts
     function look() { if (phase !== "thinking" && phase !== "doing") { phase = ""; found = [] } Hyprland.refreshToplevels(); Fonts.readInstalled(); if (!walls.running) walls.running = true; if (!who.running) { who.command = [tool, "list"]; who.running = true } }

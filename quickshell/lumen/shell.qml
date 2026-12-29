@@ -72,6 +72,8 @@ ShellRoot {
         function scene(what: string, name: string, to: string): string { return Scenes.command(what, name, to) }
         function ask(text: string): string { return Ask.command(text) }
         function asked(): string { return JSON.stringify({ phase: Ask.phase, say: Ask.say, did: Ask.did.map(a => a.say), found: Ask.found.map(f => f.path), undo: Ask.canUndo }) }
+        // for the tests: what the island and the music widget show
+        function music(): string { return JSON.stringify([Play.title, Play.playing, Play.shown]) }
         // for the tests: the forum
         function forum(what: string, arg: string): string { return Forum.command(what, arg) }
         // for the tests: the computer's settings

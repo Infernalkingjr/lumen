@@ -3,12 +3,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
 
-// Whatever is playing, for the music widget.
+// Whatever is playing, for everything in Lumen that shows music.
 Singleton {
     id: w
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+    // hum comes first for as long as it's open with a song in it, also while that's paused
+    readonly property var hum: Mpris.players.values.find(p => p.desktopEntry === "local.hum.Player" && (p.trackTitle ?? "") !== "") ?? null
+    readonly property var player: hum ?? Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
     readonly property bool has: (player?.trackTitle ?? "") !== ""
     readonly property bool playing: player?.isPlaying ?? false
+    readonly property bool shown: playing || hum !== null     // in the island
     readonly property string title: has ? player.trackTitle : "Nothing playing"
     readonly property string artist: has ? player.trackArtist ?? "" : ""
     readonly property string art: player?.trackArtUrl ?? ""

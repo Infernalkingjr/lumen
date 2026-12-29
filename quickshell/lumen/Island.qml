@@ -4,7 +4,6 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Services.Mpris
 
 // The dynamic island: one pill at the edge of the screen that morphs into whatever is needed.
 //   compact  → workspaces · clock · status
@@ -24,7 +23,7 @@ Variants {
 
         readonly property bool onFocused: Lumen.focusedScreen() === modelData
         readonly property string panel: onFocused ? Lumen.panel : ""
-        readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+        readonly property var player: Play.player
         readonly property bool playing: player?.isPlaying ?? false
         readonly property bool fullscreen: Hyprland.monitorFor(modelData)?.activeWorkspace?.hasFullscreen ?? false
 
@@ -216,7 +215,7 @@ Variants {
 
                     // album art bubble while playing
                     Rectangle {
-                        visible: win.playing && Prefs.music
+                        visible: Play.shown && Prefs.music
                         implicitWidth: 22; implicitHeight: 22; radius: 11
                         color: Theme.alpha(Theme.accent, 0.25)
                         clip: true
@@ -306,6 +305,9 @@ Variants {
                             }
                         }
                     }
+
+                    // hum is open, but paused
+                    Icon { visible: Play.shown && !win.playing && Prefs.music; name: "pause"; size: 14; color: Theme.accent }
 
                     // bars that follow the music
                     Wave { visible: win.playing && Prefs.music && !Prefs.original; on: visible && compactView.visible && win.visible && !win.fullscreen && win.onFocused }
