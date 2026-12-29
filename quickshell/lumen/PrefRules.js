@@ -9,6 +9,8 @@ const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date:
                 barFont: "Inter", font: "Inter", bigFont: "Inter",
                 // Alt+Tab with pictures, and the Print key for drawing on it
                 switcher: false, draw: false,
+                // the forum: a card for new messages, and the wallpaper on its pages (nobody else sees it)
+                forumNotes: true, forumWall: false,
                 // the dock, and hidden windows
                 dock: false, dockHide: false, dockSize: 44, dockPins: [], startHidden: [] };
 const LISTS = { textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],

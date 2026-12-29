@@ -13,7 +13,7 @@ Singleton {
     readonly property string wallDir: home + "/Pictures/Wallpapers"
     readonly property string thumbDir: home + "/.cache/lumen/thumbs"
 
-    property string panel: ""          // launcher | studio | control | power | overview | scenes | ask | switcher | whatsnew | welcome | ""
+    property string panel: ""          // launcher | studio | control | power | overview | scenes | ask | forum | switcher | whatsnew | welcome | ""
     property string launcherStart: ""  // what the launcher opens with: ";" clipboard, ":" emoji
     property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project | focus
     property string studioTab: "themes" // themes | walls | widgets | discover | apps | settings | keys

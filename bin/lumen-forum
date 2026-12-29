@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""lumen-forum: Lumen's line to the Lumen Forum. Lumen runs this, not you.
+  lumen-forum connect      opens the forum in your browser, and connects once you say so there
+  lumen-forum disconnect
+  lumen-forum run          JSON lines: what happens on the forum goes out, what Lumen wants comes in
+The key it gets is in ~/.local/share/lumen/forum.json, only for you to read. It can chat and set the forum's look, nothing about your account."""
+import hashlib
+import hmac
+import http.server
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOME = os.path.expanduser("~")
+KEY, FACES = os.path.join(HOME, ".local/share/lumen/forum.json"), os.path.join(HOME, ".cache/lumen/forum")
+URL = os.environ.get("LUMEN_FORUM_URL", "https://lumen-forum.pages.dev").rstrip("/")
+if not re.fullmatch(r"https://[\w.-]+|http://127\.0\.0\.1:\d+", URL):
+    sys.exit("lumen-forum: LUMEN_FORUM_URL has to be https")
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):          # the key never follows a redirect somewhere else
+        return None
+
+
+web = urllib.request.build_opener(Stay)
+out = threading.Lock()
+
+
+class Off(Exception):
+    """Not connected (any more)."""
+
+
+def tell(**v):
+    with out:
+        print(json.dumps(v, ensure_ascii=False), flush=True)
+
+
+def key():
+    try:
+        with open(KEY) as f:
+            j = json.load(f)
+        return j["token"] if j.get("url") == URL else ""
+    except (OSError, ValueError, KeyError, AttributeError):
+        return ""
+
+
+def ask(path, form=None, token=None, wait=25, raw=False, body=None, kind="application/x-www-form-urlencoded"):
+    data = body if body is not None else urllib.parse.urlencode(form).encode() if form is not None else None
+    r = urllib.request.Request(URL + path, data=data, headers={"User-Agent": "Lumen", **({"Authorization": "Bearer " + token} if token else {}), **({"Content-Type": kind} if data is not None else {})})
+    try:
+        with web.open(r, timeout=wait) as a:
+            got = a.read(8 << 20)
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise Off from None
+        try:
+            why = json.loads(e.read(65536))["error"]
+        except (ValueError, KeyError, TypeError):
+            why = "The forum didn't answer properly"
+        raise ValueError(why) from None
+    return got if raw else json.loads(got)
+
+
+# ---------- connecting ----------
+def connect():
+    secret, state, got = secrets.token_urlsafe(32), secrets.token_urlsafe(24), {}
+
+    class Door(http.server.BaseHTTPRequestHandler):
+        timeout = 10
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            d = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+            good = hmac.compare_digest(d.get("state", "").encode(), state.encode()) and bool(d.get("code"))
+            if good:
+                got["code"] = d["code"]
+            text = "Lumen is connected. You can close this tab." if good else "That isn't for Lumen."
+            page = f"<!doctype html><meta charset=utf-8><meta name=color-scheme content='light dark'><title>Lumen</title><p style='font:18px system-ui;text-align:center;margin-top:30vh'>{text}".encode()
+            self.send_response(200 if good else 400)
+            for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(page))), ("Referrer-Policy", "no-referrer"), ("Cache-Control", "no-store")):
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(page)
+
+    door = http.server.HTTPServer(("127.0.0.1", 0), Door)
+    door.timeout = 2
+    link = f"{URL}/connect?" + urllib.parse.urlencode({"port": door.server_port, "state": state, "dare": hashlib.sha256(secret.encode()).hexdigest()})
+    subprocess.Popen(["xdg-open", link], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    end = time.monotonic() + 600
+    while "code" not in got and time.monotonic() < end:
+        door.handle_request()
+    door.server_close()
+    if "code" not in got:
+        sys.exit("lumen-forum: Nobody pressed Connect in the browser")
+    try:
+        token = ask("/api/v1/token", {"code": got["code"], "secret": secret})["token"]
+    except (Off, ValueError, OSError) as e:
+        sys.exit(f"lumen-forum: {e or 'That did not work. Try again'}")
+    os.makedirs(os.path.dirname(KEY), mode=0o700, exist_ok=True)
+    fd, part = tempfile.mkstemp(dir=os.path.dirname(KEY))         # only readable for this user from the start
+    with os.fdopen(fd, "w") as f:
+        json.dump({"url": URL, "token": token}, f)
+    os.replace(part, KEY)
+
+
+def disconnect():
+    t = key()
+    if t:
+        try:
+            ask("/api/v1/disconnect", {}, t)
+        except (Off, ValueError, OSError):
+            pass
+    forget()
+
+
+def forget():
+    if os.path.exists(KEY):
+        os.unlink(KEY)
+    shutil.rmtree(FACES, ignore_errors=True)
+
+
+# ---------- while Lumen runs ----------
+def faces(t, have):
+    """Pictures of people, each kept until there's a newer one."""
+    os.makedirs(FACES, mode=0o700, exist_ok=True)
+    now, new = {}, False
+    for name, n in have.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{3,20}", name) or not isinstance(n, int):
+            continue
+        p = os.path.join(FACES, f"{name}-{n}.webp")
+        if not os.path.exists(p):
+            try:
+                b = ask(f"/api/v1/face/{name}", token=t, raw=True)
+            except (ValueError, OSError):
+                continue
+            if b[:4] != b"RIFF":
+                continue
+            with open(p + ".part", "wb") as f:
+                f.write(b)
+            os.replace(p + ".part", p)
+            new = True
+        now[name] = p
+    for f in os.listdir(FACES):
+        if os.path.join(FACES, f) not in now.values() and not f.endswith(".part"):
+            os.unlink(os.path.join(FACES, f))
+    return now
+
+
+def feed(t):
+    was, slow, shown = "", 0, None
+    while True:
+        try:
+            r = ask("/api/v1/feed?" + urllib.parse.urlencode({"was": "" if slow else was}), token=t, wait=75)
+            if slow > 1:
+                tell(down=False)
+            slow = 0
+            was, busy = r.pop("was"), r.pop("busy", False)
+            if r:
+                tell(feed=r)
+                if r.get("faces") != shown:
+                    shown = r.get("faces")
+                    tell(faces=faces(t, shown or {}))
+            time.sleep(45 if busy else 1)
+        except Off:
+            forget()
+            tell(off=True)
+            os._exit(0)
+        except (ValueError, OSError, KeyError):
+            slow = min(slow + 1, 5)
+            if slow == 2:
+                tell(down=True)
+            time.sleep((2, 4, 8, 15, 30)[slow - 1])
+
+
+def wallpaper(t, path):
+    """A smaller copy of the picture, without anything else that was in the file."""
+    with tempfile.TemporaryDirectory(prefix="lumen-forum-") as d:
+        small = os.path.join(d, "w.jpg")
+        subprocess.run(["magick", os.path.abspath(path) + "[0]", "-auto-orient", "-strip", "-resize", "1920x1920>", "-quality", "84", small], check=True, timeout=40, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(small, "rb") as f:
+            pic = f.read()
+    b = secrets.token_hex(16)
+    ask("/api/v1/wall", token=t, wait=60, kind=f"multipart/form-data; boundary={b}",
+        body=f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="w"\r\n\r\n'.encode() + pic + f"\r\n--{b}--\r\n".encode())
+
+
+skies = {}
+
+
+def sky(path):
+    """Kept while the picture stays the same: big ones take a while to read."""
+    try:
+        k = path, os.stat(path).st_mtime_ns
+    except OSError:
+        return []
+    if k not in skies:
+        c = colours(path)
+        if not c:
+            return []           # tried again next time
+        skies.clear()
+        skies[k] = c
+    return skies[k]
+
+
+def colours(path):
+    """Four colours of the wallpaper, top to bottom. That's all of it that's sent while the wallpaper is off."""
+    try:
+        r = subprocess.run(["magick", os.path.abspath(path) + "[0]", "-alpha", "off", "-colorspace", "sRGB", "-resize", "1x4!", "-depth", "8", "rgb:-"], capture_output=True, timeout=20, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return ["#" + r[i:i + 3].hex() for i in range(0, 12, 3)] if len(r) == 12 else []
+
+
+def still(path):
+    """A picture of a video wallpaper: the frame that `lumen` keeps."""
+    if not re.search(r"\.(mp4|webm|mkv|mov|m4v)$", path, re.I):
+        return path
+    return os.path.join(HOME, ".cache/lumen/frames", os.path.basename(path) + ".jpg")
+
+
+class Line:
+    look, wall = "", ""          # what was sent last
+
+
+def do(t, j):
+    what, i = j.get("do"), int(j.get("id") or 0)
+    if what == "chat":
+        return ask(f"/api/v1/chats/{i}?" + urllib.parse.urlencode({k: int(j[k]) for k in ("seen", "before") if j.get(k)}), token=t)
+    if what == "thread":
+        return ask(f"/api/v1/threads/{i}", token=t)
+    if what == "people":
+        return ask("/api/v1/people", token=t)
+    if what in ("say", "reply"):
+        return ask(f"/api/v1/{'chats' if what == 'say' else 'threads'}/{i}/say", {"body": str(j.get("text", ""))}, t)
+    if what == "delete":
+        return ask(f"/api/v1/chats/{i}/delete", {"id": int(j["message"])}, t)
+    if what == "start":
+        return ask("/api/v1/chats", {"name": str(j.get("name", "")), **{f"p{int(p)}": "1" for p in j["people"]}}, t)
+    if what == "look":
+        c, wall = sky(still(str(j["from"]))) if j.get("from") else [], str(j.get("wall") or "")
+        look = json.dumps({**j["look"], **({"sky": c} if c else {})}, sort_keys=True)
+        if look != Line.look or (Line.wall and not wall) or not Line.look:
+            ask("/api/v1/look", {"data": look, **({} if wall else {"wall": "0"})}, t)
+            Line.look = look
+        if wall != Line.wall:
+            if wall:
+                wallpaper(t, still(wall))
+            Line.wall = wall
+        return {"ok": True}
+    raise ValueError("What?")
+
+
+def answer(t, j):
+    try:
+        r = do(t, j)
+    except Off:
+        r = {"error": "Lumen isn't connected any more"}
+    except ValueError as e:
+        r = {"error": str(e)}
+    except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+        r = {"error": "That didn't work. Is the internet on?" if j.get("do") != "look" else "The forum couldn't get the new look"}
+    tell(n=j.get("n"), **{"do": j.get("do")}, answer=r)
+
+
+def run():
+    t = key()
+    if not t:
+        return tell(off=True)
+    threading.Thread(target=feed, args=(t,), daemon=True).start()
+    looks = threading.Lock()
+
+    def one(j):
+        if j.get("do") == "look":            # one after the other, so the newest wins
+            with looks:
+                answer(t, j)
+        else:
+            answer(t, j)
+    for line in sys.stdin:
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(j, dict):
+            threading.Thread(target=one, args=(j,), daemon=True).start()
+
+
+if __name__ == "__main__":
+    try:
+        {"connect": connect, "disconnect": disconnect, "run": run}[sys.argv[1] if len(sys.argv) == 2 else ""]()
+    except KeyError:
+        sys.exit(__doc__)
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass

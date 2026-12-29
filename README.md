@@ -172,6 +172,8 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
 
+**The forum is built in.** [Lumen Forum](https://lumen-forum.pages.dev) is a small place for people who use Lumen, by invite only. Press <kbd>Super</kbd> + <kbd>Y</kbd> and connect once in the browser. After that your messages and threads open in the island or in a window, new messages show up as cards, and the forum takes your colours, corners and fonts. Only you see that. It gets the colours of your theme and four from your wallpaper. The wallpaper itself is only sent if you turn that on in Settings, and nothing is sent before you connect.
+
 **Two more apps** come with it, **Pigeon** for Gmail, your calendar, to-do and news, and **hum**, a music player with lyrics, playlists and mixes. The installer asks about them, and an update puts them in by itself. Remove one with `lumen-more remove pigeon` or `hum` and it stays gone.
 
 **Hide a window** and it keeps running, like a music player. Drop files on the island to carry them to another workspace.
@@ -240,6 +242,7 @@ On a MacBook with a camera notch, the island goes around it and everything it op
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>A</kbd> | Control centre |
 | <kbd>Super</kbd> + <kbd>.</kbd> | Ask |
 | <kbd>Super</kbd> + <kbd>Z</kbd> | Scenes |
+| <kbd>Super</kbd> + <kbd>Y</kbd> | Forum and chat |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>T</kbd> | Themes |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>W</kbd> | Wallpapers |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>V</kbd> | Clipboard history |

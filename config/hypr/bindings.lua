@@ -108,6 +108,7 @@ bind("SUPER + CTRL + ALT + C", "Screenshot (pick an area)", DO .. "screenshot ar
 bind("SUPER + CTRL + C",       "Capture menu", QS .. "menu capture")
 bind("ALT + PRINT",            "Start / stop screen recording", QS .. "menu record")
 bind("SUPER + Z",              "Scenes", QS .. "scenes")
+bind("SUPER + Y",              "Forum and chat", QS .. "forum")
 bind("SUPER + period",              "Ask", QS .. "ask")
 bind("SUPER + CTRL + R",       "Reminders", QS .. "menu reminder")
 bind("SUPER + N",              "Add a task", QS .. "menu task")

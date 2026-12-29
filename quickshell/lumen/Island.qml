@@ -110,7 +110,7 @@ Variants {
         // ---------- the island ----------
         readonly property Item current: ({
             compact: compactView, hover: compactView, drop: dropView, osd: osdView, notif: notifView,
-            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, scenes: scenesLoader, ask: askLoader, switcher: switchLoader, welcome: tourLoader
+            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, scenes: scenesLoader, ask: askLoader, forum: forumLoader, switcher: switchLoader, welcome: tourLoader
         })[mode] ?? compactView
 
         // Attached, the island hangs from the edge like a notch: it reaches `lift` past the edge so the
@@ -309,6 +309,20 @@ Variants {
 
                     // bars that follow the music
                     Wave { visible: win.playing && Prefs.music && !Prefs.original; on: visible && compactView.visible && win.visible && !win.fullscreen && win.onFocused }
+
+                    // new messages on the forum
+                    Item {
+                        visible: Forum.unread > 0
+                        implicitWidth: forumRow.implicitWidth; implicitHeight: win.bar
+                        RowLayout {
+                            id: forumRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
+                            Icon { name: "forum"; size: 15; filled: true; color: Theme.accent }
+                            BarText { text: Math.min(Forum.unread, 99); color: Theme.text }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Forum.openNew() }
+                    }
 
                     // files waiting on the island
                     RowLayout {
@@ -541,6 +555,7 @@ Variants {
             PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; source: "WhatsNewPanel.qml" }
             PanelSlot { id: scenesLoader; name: "scenes"; mode: win.mode; source: "ScenesPanel.qml" }
             PanelSlot { id: askLoader; name: "ask"; mode: win.mode; source: "AskPanel.qml" }
+            PanelSlot { id: forumLoader; name: "forum"; mode: win.mode; source: "ForumPanel.qml" }
             PanelSlot { id: switchLoader; name: "switcher"; mode: win.mode; source: "SwitcherPanel.qml" }
             PanelSlot { id: tourLoader; name: "welcome"; mode: win.mode; source: "WelcomePanel.qml" }
             }

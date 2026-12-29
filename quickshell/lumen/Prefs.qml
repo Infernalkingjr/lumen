@@ -51,6 +51,8 @@ Singleton {
     readonly property string bigFont: all.bigFont
     readonly property bool switcher: all.switcher
     readonly property bool draw: all.draw
+    readonly property bool forumNotes: all.forumNotes
+    readonly property bool forumWall: all.forumWall
     readonly property bool dock: all.dock
     readonly property bool dockHide: all.dockHide
     readonly property int dockSize: all.dockSize

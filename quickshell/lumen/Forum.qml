@@ -1,0 +1,169 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Notifications
+
+// The Lumen Forum: chats, threads, and the forum in this desktop's colours. bin/lumen-forum does the talking.
+Singleton {
+    id: root
+    readonly property string tool: Lumen.home + "/.local/bin/lumen-forum"
+    readonly property string site: Quickshell.env("LUMEN_FORUM_URL") || "https://lumen-forum.pages.dev"
+    property bool on: false              // connected
+    property bool down: false            // no answer for a while
+    property bool connecting: false
+    property string problem: ""
+    property string me: ""
+    property var chats: []
+    property var threads: []
+    property int calls: 0
+    property var faces: ({})
+    readonly property int unread: on ? chats.reduce((n, c) => n + (c.kind === "all" ? 0 : c.fresh), 0) : 0
+
+    // ---------- what's open: { what: "chat" | "thread", id } ----------
+    property var at: null
+    property var open: null              // the answer for it
+    property string tab: "chats"         // chats | threads | new
+    property var people: []
+    property var drafts: ({})
+    property string error: ""
+    property bool sending: false
+    property int views: 0                // how many of the panel and the window are there
+    property bool windowOpen: false
+    readonly property bool seen: views > 0 && !Sys.locked
+    signal arrived()
+
+    function show(what, id) {
+        if (at?.what === what && at?.id === id && open) { load(); return }
+        at = { what: what, id: id }; open = null; error = ""; tab = what === "chat" ? "chats" : "threads"; load();
+    }
+    function load() { if (at && on) send(at.what === "chat" ? { do: "chat", id: at.id, seen: seen ? 1 : 0 } : { do: "thread", id: at.id }, a => took(a), { at: at }) }
+    function took(a) {
+        if (a.error) { error = a.error; return }
+        if (a.id !== at?.id || ("posts" in a) !== (at.what === "thread")) return;
+        const was = open; open = a; arrived();
+        for (const n of notes.filter(n => n.chat === a.id && at.what === "chat" && seen)) n.dismiss();
+    }
+    function older() {
+        const first = open?.messages?.[0];
+        if (first) send({ do: "chat", id: at.id, before: first.id }, a => { if (!a.error && a.id === open?.id) open = Object.assign({}, open, { messages: a.messages.concat(open.messages), more: a.more }) });
+    }
+    function say(text, done) {
+        if (!text.trim() || sending || !at) return;
+        sending = true; error = "";
+        send({ do: at.what === "chat" ? "say" : "reply", id: at.id, text: text }, a => { sending = false; if (a.error) error = a.error; else { done(); load() } });
+    }
+    function remove(id) { send({ do: "delete", id: at.id, message: id }, a => { if (a.error) error = a.error; else load() }) }
+    function findPeople() { send({ do: "people" }, a => { if (a.error) error = a.error; else people = a.people }) }
+    function start(ids, name) { send({ do: "start", people: ids, name: name }, a => { if (a.error) error = a.error; else show("chat", a.id) }) }
+    function openNew() { const c = chats.find(c => c.kind !== "all" && c.fresh > 0); if (c) show("chat", c.id); if (windowOpen) raise(); else Lumen.panel = "forum" }
+    signal raise()
+    function browse(path) { Lumen.close(); Quickshell.execDetached(["xdg-open", site + path]) }
+    onSeenChanged: if (seen && at) load()
+
+    // ---------- the line ----------
+    property int count: 0
+    property var waiting: ({})
+    function send(what, then) {
+        if (!line.running) { then({ error: "Lumen isn't connected" }); return }
+        const n = ++count; waiting[n] = then;
+        line.write(JSON.stringify(Object.assign({ n: n }, what)) + "\n");
+    }
+    Process {
+        id: line
+        running: true
+        command: [root.tool, "run"]
+        stdinEnabled: true
+        stdout: SplitParser { onRead: text => { let j = null; try { j = JSON.parse(text) } catch (e) { return } root.hear(j) } }
+        onExited: { const w = root.waiting; root.waiting = ({}); for (const n in w) w[n]({ error: "That didn't work. Try again" }); if (root.on) again.restart() }
+    }
+    Timer { id: again; interval: 5000; onTriggered: line.running = true }
+    function hear(j) {
+        if (j.off) { on = false; me = ""; chats = []; threads = []; at = null; open = null; known = null; return }
+        if (j.down !== undefined) { down = j.down; return }
+        if (j.faces) { faces = j.faces; return }
+        if (j.answer) { const f = waiting[j.n]; delete waiting[j.n]; if (f) f(j.answer); return }
+        if (!j.feed) return;
+        const first = !on; on = true; down = false;
+        const before = JSON.stringify(at?.what === "chat" ? chats.find(c => c.id === at.id) : threads.find(t => t.id === at?.id));
+        me = j.feed.me; chats = j.feed.chats; threads = j.feed.threads; calls = j.feed.calls;
+        news();
+        if (first) match.restart();
+        if (at && before !== JSON.stringify(at.what === "chat" ? chats.find(c => c.id === at.id) : threads.find(t => t.id === at.id))) load();
+    }
+
+    // ---------- connecting ----------
+    function connect() { if (!joining.running) { problem = ""; connecting = true; joining.running = true } }
+    function cancel() { joining.running = false; connecting = false }
+    function disconnect() { hear({ off: true }); line.running = false; leaving.running = true }
+    Process {
+        id: joining
+        command: [root.tool, "connect"]
+        stderr: StdioCollector { id: joinErr }
+        onExited: code => {
+            if (!root.connecting) return;
+            root.connecting = false;
+            if (code === 0) { line.running = false; Qt.callLater(() => line.running = true); if (!root.windowOpen) Lumen.panel = "forum" }
+            else root.problem = joinErr.text.trim().split("\n").pop().replace(/^lumen-forum: /, "") || "That didn't work. Try again";
+        }
+    }
+    Process { id: leaving; command: [root.tool, "disconnect"] }
+
+    // ---------- the forum looks like this desktop ----------
+    readonly property string look: {
+        const t = Theme.last;
+        if (!t) return "";
+        const o = { name: t.name ?? "", corners: Prefs.corners, font: Prefs.font, barFont: Prefs.barFont, attach: Prefs.attach, bottom: Prefs.place === "bottom", black: Prefs.ink === "black", edge: Prefs.edge, opacity: Prefs.opacity };
+        for (const k of ["bg", "surface", "surface2", "overlay", "text", "subtext", "accent", "red", "yellow"]) if (t[k]) o[k] = t[k];
+        return JSON.stringify({ look: o, wall: Prefs.forumWall ? Lumen.wallpaper : "", from: Lumen.wallpaper });     // from: only a few of its colours are sent
+    }
+    onLookChanged: match.restart()
+    // a scene changes several things one after the other: sent once it's quiet
+    Timer { id: match; interval: 1500; onTriggered: if (root.on && root.look && !Theme.previewing) root.send(Object.assign({ do: "look" }, JSON.parse(root.look)), a => { if (a.error) console.warn("lumen: forum look:", a.error) }) }
+
+    // ---------- new messages ----------
+    property var known: null             // chat → its newest message that was looked at here
+    property var notes: []
+    function news() {
+        const was = known, now = {};
+        for (const c of chats) {
+            now[c.id] = c.message?.id ?? 0;
+            if (c.fresh === 0) for (const n of notes.filter(n => n.chat === c.id)) n.dismiss();
+            if (!was || c.kind === "all" || !c.message || c.message.own || c.message.id <= (was[c.id] ?? 0) || c.fresh === 0) continue;
+            if (!Prefs.forumNotes || (seen && at?.what === "chat" && at.id === c.id)) continue;
+            for (const n of notes.filter(n => n.chat === c.id)) n.dismiss();
+            const n = noteC.createObject(root, { chat: c.id, id: "forum:" + c.message.id, summary: c.kind === "dm" ? c.message.by : c.message.by + " in " + c.name, body: c.message.text, image: faces[c.message.by] ?? "" });
+            notes = [...notes, n];
+            Notifs.pop(n);
+        }
+        known = now;
+    }
+    Component {
+        id: noteC
+        QtObject {
+            id: note
+            property int chat
+            property string id
+            property string summary
+            property string body
+            property string image
+            readonly property string appName: "Forum"
+            readonly property string symbol: "forum"
+            readonly property bool plain: true
+            readonly property string appIcon: ""
+            readonly property int urgency: NotificationUrgency.Normal
+            readonly property real expireTimeout: 0
+            readonly property var actions: [{ text: "Reply", invoke: () => note.open() }]
+            function open() { root.show("chat", note.chat); if (root.windowOpen) root.raise(); else Lumen.panel = "forum"; note.dismiss() }
+            function dismiss() { if (!root.notes.includes(note)) return; root.notes = root.notes.filter(n => n !== note); Notifs.dismissPopup(note); note.destroy(1000) }
+        }
+    }
+
+    function when(t) { const d = new Date(t * 1000), today = d.toDateString() === new Date().toDateString(); return (today ? "" : Qt.formatDate(d, "d MMM") + ", ") + Theme.time(d) }
+    function command(what, arg) {
+        if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down });
+        if (what === "chat" || what === "thread") show(what, Number(arg)); else if (what === "say") say(arg, () => {}); else if (what === "connect") connect(); else if (what === "disconnect") disconnect();
+        else if (what === "window") windowOpen = !windowOpen; else if (what === "tab") tab = arg; else return "what?";
+        return "ok";
+    }
+}

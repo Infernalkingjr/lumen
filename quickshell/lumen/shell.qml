@@ -12,8 +12,9 @@ ShellRoot {
     SceneMorph {}
     LazyLoader { active: Draw.on; DrawWindow {} }
     LazyLoader { active: Lumen.settingsOpen; SettingsWindow {} }
+    LazyLoader { active: Forum.windowOpen; ForumWindow {} }
     LazyLoader { active: Prefs.dock; Dock {} }
-    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at } // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at; Forum.on } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -34,6 +35,7 @@ ShellRoot {
         function draw(): void { Draw.start() }
         function windows(): void { Switcher.step(1); Switcher.stay = true }
         function ask(): void { Lumen.toggle("ask") }
+        function forum(): void { Lumen.toggle("forum") }
         function settings(page: string): void { Lumen.openSettings(page) }
         function scenes(): void { Lumen.toggle("scenes") }
         function scene(name: string): void { Scenes.command("use", name, "") }
@@ -70,6 +72,8 @@ ShellRoot {
         function scene(what: string, name: string, to: string): string { return Scenes.command(what, name, to) }
         function ask(text: string): string { return Ask.command(text) }
         function asked(): string { return JSON.stringify({ phase: Ask.phase, say: Ask.say, did: Ask.did.map(a => a.say), found: Ask.found.map(f => f.path), undo: Ask.canUndo }) }
+        // for the tests: the forum
+        function forum(what: string, arg: string): string { return Forum.command(what, arg) }
         // for the tests: the computer's settings
         function computer(what: string, name: string, value: string): string {
             if (what === "set") Computer.set(name, JSON.parse(value)); else if (what === "screen") Computer.tryScreen(name, JSON.parse(value)); else if (what === "keep") Computer.keepScreen(); else if (what === "back") Computer.backScreen(); else if (what === "reset") Computer.reset();

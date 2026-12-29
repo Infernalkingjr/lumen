@@ -1,8 +1,9 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "notes": [
-    "Eight ready-made scenes, each with its own moving wallpaper, colours, fonts and widgets. Press Super+Z",
-    "Your own desktop is always kept, so you can go back",
-    "Eight new themes and wallpapers to use on their own"
+    "Lumen Forum is built in: messages and threads in the island or a window. Press Super+Y and connect once (you need an invite)",
+    "New messages show up as cards you can reply to",
+    "The forum looks like your desktop: your colours, corners, fonts and island. Only you see it",
+    "Your wallpaper on the forum too, if you turn it on in Settings"
   ]
 }

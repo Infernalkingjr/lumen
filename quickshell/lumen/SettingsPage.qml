@@ -217,6 +217,14 @@ Item {
                 Component.onCompleted: Ask.look()
                 SetChips { visible: Ask.ai.list.length > 0; options: [...Ask.ai.list.map(a => ({ v: a.id, name: a.name })), { v: "off", name: "Off" }]; value: Ask.ai.use || "off"; onPicked: v => Ask.choose(v) }
             }
+            SetRow {
+                icon: "forum"; title: "Lumen Forum"; where: "chat messages dm connect"
+                about: Forum.on ? (Forum.me ? "Connected as " + Forum.me : "Connected") + ". It looks like your desktop" : Forum.connecting ? "Press Connect in your browser" : Forum.problem || "Chat in the island, and the forum looks like your desktop"
+                PillButton { visible: Forum.on; text: "Open"; onClicked: { Lumen.settingsOpen = false; Lumen.panel = "forum" } }
+                PillButton { text: Forum.on ? "Disconnect" : "Connect"; primary: !Forum.on; busy: Forum.connecting; enabled: !Forum.connecting; onClicked: Forum.on ? Forum.disconnect() : Forum.connect() }
+            }
+            SetToggle { key: "forumNotes"; when: Forum.on; icon: "mark_chat_unread"; title: "Show new forum messages"; about: "DMs and groups" }
+            SetToggle { key: "forumWall"; when: Forum.on; icon: "image"; title: "My wallpaper on the forum"; about: "It's sent there, but only you see it" }
             SetRow { icon: "tour"; title: "The tour"; about: "The first steps again"; PillButton { text: "Show"; onClicked: Lumen.panel = "welcome" } }
             SetToggle { key: "checkUpdates"; icon: "update"; title: "Look for updates once a day"; about: "Nothing is installed until you press Update" }
             SetChoice { key: "low"; when: Sys.hasBattery && !page.app; icon: "battery_2_bar"; title: "Low battery warning"; options: [10, 15, 20, 30].map(n => ({ v: n, name: n + "%" })) }

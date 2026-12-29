@@ -131,6 +131,7 @@ Item {
         { name: "Focus timer", comment: "Counts down in the island, notifications wait", icon: "timer", run: () => Lumen.openMenu("focus") },
         { name: "Settings", comment: "Lumen and your computer", icon: "settings", run: () => Lumen.openSettings("") },
         { name: "Ask", comment: "Type what you want and it happens", icon: "chat", run: () => Lumen.toggle("ask") },
+        { name: "Forum", comment: Forum.on ? "Chats and threads" : "Chat with others who use Lumen", keywords: ["chat", "messages", "dm"], icon: "forum", run: () => Lumen.toggle("forum") },
         { name: "Scenes", comment: "Switch your whole desktop at once", icon: "layers", run: () => Lumen.toggle("scenes") },
         { name: "Widgets", comment: "On the wallpaper", icon: "widgets", run: () => Lumen.openStudio("widgets") },
         { name: "Projects", comment: "Open one in a terminal", icon: "folder_code", run: () => Lumen.openMenu("project") },
