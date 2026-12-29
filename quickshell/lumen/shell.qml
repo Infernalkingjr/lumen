@@ -10,11 +10,12 @@ ShellRoot {
     DesktopWidgets {}
     Island {}
     SceneMorph {}
+    ExtraHost {}
     LazyLoader { active: Draw.on; DrawWindow {} }
     LazyLoader { active: Lumen.settingsOpen; SettingsWindow {} }
     LazyLoader { active: Forum.windowOpen; ForumWindow {} }
     LazyLoader { active: Prefs.dock; Dock {} }
-    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at; Forum.on } // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at; Forum.on; Action.key } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -43,6 +44,9 @@ ShellRoot {
         function hide(): void { Hidden.hideActive() }
         function unhide(): void { Hidden.showLast() }
         function style(id: string): void { Prefs.setStyle(id) }
+        function action(what: string): void { Action.act(what === "hold" ? Prefs.actionHold : Prefs.actionTap) }
+        // `lumen extra`: open or close a tool, or turn an extra on or off
+        function extra(what: string, id: string): void { if (what === "open") Extras.toggle(id); else if (what === "do") Extras.perform(id.split(".")[0], id.split(".")[1] ?? ""); else Extras.setOn(id, what === "on") }
         function dock(): void { Prefs.set("dock", !Prefs.dock) }
         function wifi(): void { Lumen.openControl("wifi") }
         function bluetooth(): void { Lumen.openControl("bluetooth") }

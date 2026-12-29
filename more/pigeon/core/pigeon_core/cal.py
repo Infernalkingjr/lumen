@@ -1,4 +1,4 @@
-"""Google Calendar over CalDAV, with the app password."""
+"""Google Calendar over CalDAV, with the app password or Google's sign-in."""
 import base64
 import re
 import urllib.error
@@ -11,8 +11,11 @@ from datetime import datetime, timedelta, timezone
 
 from . import ics
 from .account import PigeonError, credentials
+from .online import Token
 
 HOST = "https://www.google.com"
+# An app password only works at the old place, a Token only at the new one.
+PLACES = {False: (HOST, "/calendar/dav/"), True: ("https://apidata.googleusercontent.com", "/caldav/v2/")}
 NS = {"d": "DAV:", "c": "urn:ietf:params:xml:ns:caldav", "i": "http://apple.com/ns/ical/"}
 MAIL_LINK = re.compile(r"https://mail\.google\.com/mail/u/0/#all/([0-9a-f]+)")
 
@@ -21,7 +24,7 @@ class SameHostRedirects(urllib.request.HTTPRedirectHandler):
     """The sign-in travels with each request, so never follow it elsewhere."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.startswith(HOST + "/"):
+        if not newurl.startswith("/".join(req.full_url.split("/")[:3]) + "/"):
             return None
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -32,11 +35,15 @@ class Calendar:
         self._opener = urllib.request.build_opener(SameHostRedirects)
         self._auth = None
 
+    def _sign(self):
+        """Every time, because a Token doesn't last."""
+        if self._auth is None or self._auth.startswith("Bearer "):
+            self.address, key = credentials()
+            self._auth = f"Bearer {key}" if isinstance(key, Token) else "Basic " + base64.b64encode(f"{self.address}:{key}".encode()).decode()
+        return PLACES[self._auth.startswith("Bearer ")]
+
     def _request(self, method, path, body=None, **headers):
-        if self._auth is None:
-            self.address, password = credentials()
-            self._auth = "Basic " + base64.b64encode(f"{self.address}:{password}".encode()).decode()
-        request = urllib.request.Request(HOST + path, method=method,
+        request = urllib.request.Request(self._sign()[0] + path, method=method,
                                          data=body.encode() if body is not None else None)
         request.add_header("Authorization", self._auth)
         request.add_header("Content-Type", "application/xml; charset=utf-8")
@@ -56,9 +63,7 @@ class Calendar:
 
     def calendars(self, refresh=False):
         if self._calendars is None or refresh:
-            if self._auth is None:
-                self.address = credentials()[0]
-            body, _ = self._request("PROPFIND", f"/calendar/dav/{urllib.parse.quote(self.address)}/",
+            body, _ = self._request("PROPFIND", f"{self._sign()[1]}{urllib.parse.quote(self.address)}/",
                                     '<d:propfind xmlns:d="DAV:" xmlns:i="http://apple.com/ns/ical/"><d:prop>'
                                     '<d:displayname/><d:resourcetype/><i:calendar-color/>'
                                     '<d:current-user-privilege-set/></d:prop></d:propfind>', Depth="1")
@@ -172,7 +177,7 @@ class Calendar:
 
     @staticmethod
     def _checked(href):
-        if not href.startswith("/calendar/dav/") or ".." in href:
+        if not href.startswith(tuple(place for _, place in PLACES.values())) or ".." in href:
             raise PigeonError("That isn't a calendar event.")
         return href
 

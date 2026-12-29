@@ -6,8 +6,33 @@ import Quickshell.Widgets
 
 // Your wallpapers in ~/Pictures/Wallpapers.
 ColumnLayout {
+    id: page
     spacing: 10
-    Component.onCompleted: Lumen.makeThumbs()
+    Component.onCompleted: { Lumen.makeThumbs(); if (picky) again.restart() }
+
+    // three extras: hiding some, sorting by colour, and another one for each screen. Without them the list is just the folder
+    readonly property bool hides: Extras.on("wallnever")
+    readonly property bool sorts: Extras.on("wallsort")
+    readonly property bool each: Extras.on("wallscreens")
+    readonly property bool picky: hides || sorts
+    property bool rainbow: false
+    property bool away: false        // looking at the hidden ones
+    property string screen: ""       // the one a click is for, "" is all of them
+    readonly property string current: each && screen ? Walls.path(screen) : Lumen.wallpaper
+    readonly property int hidden: hides ? Walls.never.length : 0
+    onPickyChanged: again.restart()
+    onAwayChanged: again.restart()
+    onHiddenChanged: { if (!hidden) away = false; again.restart() }
+    onRainbowChanged: { if (rainbow) Walls.findHues(); again.restart() }
+    ListModel { id: chosen }
+    Timer { id: again; interval: 60; onTriggered: {
+        if (!page.picky) return;
+        let l = page.away ? Walls.gone() : Walls.list();
+        if (page.sorts && page.rainbow) { const h = Walls.hues; l = l.map((w, i) => ({ w: w, i: i, h: h[w.fileName] ?? 9 })).sort((a, b) => a.h - b.h || a.i - b.i).map(x => x.w) }
+        chosen.clear(); for (const w of l) chosen.append(w);
+    } }
+    Connections { target: page.picky ? Walls : null; function onCountChanged() { again.restart() } function onHuesChanged() { again.restart() } }
+    Connections { target: page.sorts && page.rainbow ? Lumen : null; function onThumbsVersionChanged() { Walls.findHues() } }
 
     RowLayout {
         Layout.fillWidth: true
@@ -15,9 +40,10 @@ ColumnLayout {
             spacing: 2
             Layout.fillWidth: true
             Label { text: "Wallpapers"; font.pixelSize: Theme.px(17); font.weight: Font.Bold }
-            Label { text: folder.count + " in ~/Pictures/Wallpapers · right-click one to delete it"; color: Theme.subtext; font.pixelSize: Theme.px(12) }
+            Label { text: folder.count + " in ~/Pictures/Wallpapers · " + (page.away ? "click one to bring it back" : page.hides ? "right-click one to hide or delete it" : "right-click one to delete it"); color: Theme.subtext; font.pixelSize: Theme.px(12) }
         }
-        PillButton { icon: "shuffle"; text: "Random"; onClicked: Lumen.lumen(["wall", "random"]) }
+        IconButton { visible: page.sorts; icon: "palette"; iconColor: page.rainbow ? Theme.accent : Theme.text; onClicked: page.rainbow = !page.rainbow }
+        PillButton { icon: "shuffle"; text: "Random"; onClicked: if (page.hides) Walls.random(false); else Lumen.lumen(["wall", "random"]) }
         PillButton { icon: "folder_open"; text: "Folder"; onClicked: { Lumen.close(); Quickshell.execDetached(["nautilus", Lumen.wallDir]) } }
         PillButton { icon: "travel_explore"; text: "Get more"; primary: true; onClicked: Lumen.studioTab = "discover" }
     }
@@ -31,6 +57,14 @@ ColumnLayout {
         sortField: FolderListModel.Time
     }
 
+    RowLayout {
+        visible: page.each || page.hidden > 0; Layout.fillWidth: true
+        SetChips { visible: page.each; options: [{ v: "", name: "Every screen" }, ...Quickshell.screens.map(s => ({ v: s.name, name: s.name }))]; value: page.screen; onPicked: v => page.screen = v }
+        PillButton { visible: page.each && page.screen !== "" && !!Walls.screens[page.screen]; text: "Same as the rest"; onClicked: Walls.setScreen(page.screen, "") }
+        Item { Layout.fillWidth: true }
+        PillButton { visible: page.hidden > 0; icon: page.away ? "arrow_back" : "visibility_off"; text: page.away ? "Back" : page.hidden + " put away"; onClicked: page.away = !page.away }
+    }
+
     GridView {
         id: grid
         Layout.fillWidth: true
@@ -38,12 +72,12 @@ ColumnLayout {
         clip: true
         cellWidth: Math.floor(width / 3)
         cellHeight: Math.floor(cellWidth * 9 / 16) + 4
-        model: folder
+        model: page.picky ? chosen : folder
         delegate: Item {
             id: cell
             required property string filePath
             required property string fileName
-            readonly property bool sel: Lumen.wallpaper === filePath
+            readonly property bool sel: page.current === filePath
             width: grid.cellWidth; height: grid.cellHeight
             ClippingRectangle {
                 anchors { fill: parent; margins: 5 }
@@ -99,6 +133,8 @@ ColumnLayout {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: e => {
                         if (e.button === Qt.RightButton) confirm.visible = true;
+                        else if (page.away) Walls.show(cell.fileName);
+                        else if (page.each && page.screen) Walls.setScreen(page.screen, cell.filePath);
                         else Lumen.setWallpaper(cell.filePath);
                     }
                 }
@@ -115,6 +151,7 @@ ColumnLayout {
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
                             PillButton { text: "Keep"; onClicked: confirm.visible = false }
+                            PillButton { visible: page.hides && !page.away; text: "Hide"; onClicked: { confirm.visible = false; Walls.hide(cell.fileName) } }
                             PillButton {
                                 text: "Delete"; danger: true
                                 onClicked: {

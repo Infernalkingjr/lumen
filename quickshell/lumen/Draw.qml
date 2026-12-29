@@ -31,6 +31,9 @@ Singleton {
         }
     }
     function stop() { screen = null; picture = ""; Quickshell.execDetached(["rm", "-f", file]) }
+    // the extra "A frame around screenshots": your theme's colours behind it
+    property bool framed: false
+    readonly property var frameColours: ({ accent: [Theme.accent, Theme.accent2], calm: [Theme.overlay, Theme.bg], light: ["#f4f5f7", "#cfd4de"] })[Extras.opt("shotframe", "colours")].map(String)
     // the finished picture: saved, copied and said
     function done(result, save) {
         const at = save ? Lumen.home + "/Pictures/Screenshots/" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + ".png" : Quickshell.env("XDG_RUNTIME_DIR") + "/lumen-drawn.png";
@@ -43,8 +46,10 @@ Singleton {
         property var result
         command: ["mkdir", "-p", at.replace(/\/[^/]*$/, "")]
         onExited: {
-            const ok = result.saveToFile(at); result = null; root.stop();
-            Quickshell.execDetached(["sh", "-c", ok ? 'wl-copy -t image/png < "$1"; [ "$2" = true ] && notify-send -a Lumen -i "$1" "Screenshot saved" "Copied, and saved in Pictures/Screenshots" || rm -f "$1"' : 'notify-send -a Lumen "The screenshot could not be saved"', "sh", at, String(save)]);
+            const frame = root.framed && Extras.on("shotframe"), bare = frame ? Quickshell.env("XDG_RUNTIME_DIR") + "/lumen-bare.png" : at;
+            const ok = result.saveToFile(bare); result = null; root.stop();
+            Quickshell.execDetached(["sh", "-c", ok ? '[ -z "$3" ] || { [ "$2" = true ] || rm -f "$1"; "$3" frame "$7" "$4" "$5" "$6" "$1" >/dev/null || cp -n "$7" "$1"; rm -f "$7"; }; wl-copy -t image/png < "$1"; [ "$2" = true ] && notify-send -a Lumen -i "$1" "Screenshot saved" "Copied, and saved in Pictures/Screenshots" || rm -f "$1"' : 'notify-send -a Lumen "The screenshot could not be saved"', "sh", at, String(save),
+                ...(frame ? [Jobs.tool, ...root.frameColours, String(Extras.opt("shotframe", "pad")), bare] : ["", "", "", "", ""])]);
         }
     }
 }

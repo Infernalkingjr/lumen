@@ -9,12 +9,13 @@ Scope {
     property string wid
     property real every: 30          // minutes
     property var command
+    property bool wanted: false      // something else shows it too, whatever the wallpaper does
     property bool resting: false     // nobody can see it for another reason
     property real checked: 0
     signal got(string text)
     signal failed()
     function check(force) {
-        if (!Desktop.loaded || Desktop.covered || !Desktop.on || !Desktop.isOn(wid) || resting || proc.running) return;
+        if (!Desktop.loaded || !wanted && (Desktop.covered || !Desktop.on || !Desktop.isOn(wid) || resting) || proc.running) return;
         if (!force && Date.now() - checked < (every - 0.1) * 60000) return;
         checked = Date.now(); proc.command = command; proc.running = true;
     }
@@ -28,6 +29,7 @@ Scope {
         }
     }
     onRestingChanged: check()
+    onWantedChanged: check()
     Connections { target: Desktop; function onCoveredChanged() { p.check() } function onPlacesChanged() { p.check() } function onOnChanged() { p.check() } }
     SystemClock { precision: SystemClock.Minutes; onDateChanged: p.check() }
     Component.onCompleted: check()

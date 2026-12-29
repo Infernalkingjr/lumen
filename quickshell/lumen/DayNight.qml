@@ -47,6 +47,9 @@ Singleton {
     }
     // and so are the sizes for every screen
     Connections { target: Quickshell; function onScreensChanged() { if (Lumen.lockId === "clock") relock.restart() } }
+    // and what the lock screen shows more of (extras/LockScreen.qml)
+    readonly property string onLock: Extras.on("lockscreen") ? JSON.stringify(Extras.saved.lockscreen) : ""
+    onOnLockChanged: relock.restart()
     Timer { id: relock; interval: 800; onTriggered: Lumen.lumen(["lock", "refresh"]) }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     FileView {

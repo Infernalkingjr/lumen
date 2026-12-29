@@ -79,6 +79,12 @@ Item {
                 }
             }
             SetRow { when: Sys.hasBrightness; icon: "brightness_medium"; title: "Brightness"; where: "display screen"; Slider { Layout.preferredWidth: 240; implicitHeight: 28; value: Sys.brightness; icon: "brightness_medium"; onMoved: v => Sys.setBrightness(v) } }
+            Repeater {       // an extra, off at first
+                model: ScriptModel { values: Extras.on("outbright") ? Computer.outside : []; objectProp: "bus" }
+                Component.onCompleted: Computer.lookOutside()
+                SetRow { id: os; required property var modelData; icon: "brightness_medium"; title: "Brightness, " + modelData.name; about: modelData.port; where: "display screen outside monitor"
+                         Slider { Layout.preferredWidth: 240; implicitHeight: 28; value: os.modelData.value; icon: "brightness_medium"; onMoved: v => Computer.setOutside(os.modelData.bus, v) } }
+            }
             SetRow { icon: "nightlight"; title: "Night light"; about: "Warmer colours, easier on the eyes"; Switch { on: Sys.nightLight; onToggled: Sys.setNightLight(!Sys.nightLight) } }
             Item { visible: Lumen.settingsFind !== ""; implicitHeight: 1 }     // an empty layout keeps its old height
         }

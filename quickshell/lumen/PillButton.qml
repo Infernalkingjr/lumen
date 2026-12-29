@@ -30,5 +30,6 @@ Rectangle {
         }
         Label { visible: b.text !== ""; text: b.text; color: b.fg; font.pixelSize: Theme.px(13); font.weight: Font.DemiBold }
     }
+    Loader { anchors.fill: parent; active: Theme.win98; source: active ? "extras/Bevel.qml" : ""; onLoaded: item.down = Qt.binding(() => ma.pressed) }
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
 }

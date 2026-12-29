@@ -26,15 +26,19 @@ Singleton {
     Timer { id: hush; interval: 6000; onTriggered: w.said = "" }
     Poll {
         wid: "phone"; every: 1; command: ["timeout", "10", "phone-link", "--json"]
-        onGot: text => {
-            try {
-                const j = JSON.parse(text), p = (j.phones ?? []).find(p => p.connected) ?? j.phones?.[0] ?? null;
-                w.on = j.on === true || j.listening === true;
-                const n = p?.battery?.level;
-                w.phone = p ? { name: String(p.name).slice(0, 60), connected: p.connected === true, seen: Number(p.seen) || 0, level: Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : -1, charging: p.battery?.charging === true } : null;
-            } catch (e) { w.phone = null }
-            w.ready = true;
-        }
+        onGot: text => w.took(text)
         onFailed: { w.phone = null; w.ready = true }
+    }
+    // for the extras: asked now, not only while the widget can be seen
+    function check() { if (!asker.running) asker.running = true }
+    Process { id: asker; command: ["timeout", "10", "phone-link", "--json"]; stdout: StdioCollector { id: asked } onExited: code => w.took(code === 0 ? asked.text : "") }
+    function took(text) {
+        try {
+            const j = JSON.parse(text), p = (j.phones ?? []).find(p => p.connected) ?? j.phones?.[0] ?? null;
+            w.on = j.on === true || j.listening === true;
+            const n = p?.battery?.level;
+            w.phone = p ? { name: String(p.name).slice(0, 60), connected: p.connected === true, seen: Number(p.seen) || 0, level: Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : -1, charging: p.battery?.charging === true } : null;
+        } catch (e) { w.phone = null }
+        w.ready = true;
     }
 }

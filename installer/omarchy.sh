@@ -28,7 +28,7 @@ omarchy_undo() {
         while IFS='=' read -r k v; do [ -n "$v" ] && gsettings set org.gnome.desktop.interface "$k" "$v"; done < "$keep/looks"
     fi
     drop_more
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-omarchy,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-files,lumen-sys,lumen-lock,lumen-omarchy,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     inside && hyprctl reload >> "$log" 2>&1
     mv "$keep" "$keep-undone-$(date +%s)"
     say "Done, Omarchy's shell is back. The programs it installed are still there, they do no harm."

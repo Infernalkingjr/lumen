@@ -156,6 +156,8 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Change the look:** Lumen starts in the Original style. **Studio → Settings → Style** has six more, and every part can be changed: top or bottom, floating or attached, corners, height and fonts, pixel ones too.
 
+**Build your own bar:** **Settings → Island** has a picture of the island. Drag the pieces where you want them, or out to take them off: network speed, the mouse's battery, the song, the weather and more. Save it in a scene to share it.
+
 <div align="center"><img src="assets/looks.webp" width="620" alt="The seven styles"/></div>
 
 **Also in Studio → Settings:** a dock, low power mode and natural scrolling. The other styles add pages for Wi-Fi, Bluetooth and sound, and a bigger music card with lyrics. Lyrics come from [lrclib.net](https://lrclib.net), which gets the song and artist name when you open them.
@@ -164,13 +166,15 @@ A theme colours the island, window borders, terminal, lock screen, mouse cursor,
 
 **Scenes** keep your whole desktop: theme, wallpaper, widgets, style and open apps. Save one for school and one for games, and switch with <kbd>Super</kbd> + <kbd>Z</kbd>.
 
-**Eight come with it:** Campfire, Koi Pond, Orbit, Ink Wash, Overworld, Blueprint, Rainy Window and Phosphor. Each has its own colours, moving wallpaper, fonts and widgets. Your windows stay where they are, and your own desktop is kept, so you can always go back.
+**Nine come with it:** Moonrise, Campfire, Koi Pond, Orbit, Ink Wash, Overworld, Blueprint, Rainy Window and Phosphor. Each has its own colours, moving wallpaper, fonts and widgets. Your windows stay where they are, and your own desktop is kept, so you can always go back.
 
-<div align="center"><img src="assets/scenes.webp" width="820" alt="The eight scenes that come with Lumen"/></div>
+<div align="center"><img src="assets/scenes.webp" width="820" alt="Scenes that come with Lumen"/></div>
 
 **Lumen Settings** is in the launcher. It has Lumen's settings and the computer's: screens, keyboard, mouse, power and default apps.
 
 **Alt+Tab with live pictures** and **drawing on screenshots** are switches in **Settings → Desktop**.
+
+**The action button** is one key that does what you pick: an app, a scene, a screenshot, mute, the focus timer or your own command. A tap and a hold can do different things. Set it up in **Settings → Action button**.
 
 **The forum is built in.** [Lumen Forum](https://lumen-forum.pages.dev) is a small place for people who use Lumen, by invite only. Press <kbd>Super</kbd> + <kbd>Y</kbd> and connect once in the browser. After that your messages and threads open in the island or in a window, new messages show up as cards, and the forum takes your colours, corners and fonts. Only you see that. It gets the colours of your theme and four from your wallpaper. The wallpaper itself is only sent if you turn that on in Settings, and nothing is sent before you connect.
 
@@ -280,6 +284,7 @@ Your old desktop settings come back. The programs it installed stay, they do no 
 - [Quickshell](https://quickshell.org) and [Hyprland](https://hypr.land), which it's built on
 - [Pixie SDDM](https://github.com/xCaptaiN09/pixie-sddm) by xCaptaiN09 (MIT), for the look of the login screen
 - [HyDE](https://github.com/HyDE-Project/HyDE), for the layout of this page
+- [Moonrise over Sitka](https://commons.wikimedia.org/wiki/File:Landscape_(20101219-FS-Tongass-SB-001).jpg) by the US Forest Service (public domain), for the Moonrise scene
 - [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (OFL), [Inter](https://rsms.me/inter/) (OFL) and [Lucide](https://lucide.dev) (ISC)
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>

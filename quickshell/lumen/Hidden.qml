@@ -13,8 +13,8 @@ Singleton {
     function isHidden(t) { return t?.workspace?.name === place }
     function app(t) { return t?.wayland?.appId || t?.lastIpcObject?.class || "" }
     function entry(t) { return DesktopEntries.heuristicLookup(app(t)) }
-    function icon(id) { return Quickshell.iconPath(DesktopEntries.heuristicLookup(id)?.icon || id || "application-x-executable", "application-x-executable") }
-    function name(t) { return entry(t)?.name || app(t) || t?.title || "Window" }
+    function icon(id) { const own = AppLooks.any ? AppLooks.saved[DesktopEntries.heuristicLookup(id)?.id]?.icon : ""; if (own) return AppLooks.image(own); return Quickshell.iconPath(DesktopEntries.heuristicLookup(id)?.icon || id || "application-x-executable", "application-x-executable") }
+    function name(t) { return AppLooks.look(entry(t))?.name || app(t) || t?.title || "Window" }
 
     function ok(a) { return /^[0-9a-f]+$/i.test(a ?? "") }
     function hide(address) {

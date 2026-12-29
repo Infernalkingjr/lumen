@@ -22,7 +22,8 @@ Singleton {
     property bool settingsOpen: false
     property string settingsPage: "look"
     property string settingsFind: ""
-    function openSettings(page) { close(); if (page) settingsPage = page; settingsFind = ""; if (settingsOpen) settingsRaise(); settingsOpen = true }
+    property string settingsWant: ""    // what its search starts with
+    function openSettings(page, words) { close(); if (page) settingsPage = page; settingsFind = ""; settingsWant = words ?? ""; if (settingsOpen) settingsRaise(); settingsOpen = true }
     signal settingsRaise()
     property string wallpaper: ""
     property string themeId: ""
@@ -79,6 +80,8 @@ Singleton {
     function setWallpaper(path) { wallpaper = path; lumen(["wall", "set", path]) }
     function exec(cmd) { Quickshell.execDetached(["sh", "-c", cmd]) }
     function dispatch(lua) { Hyprland.dispatch(lua) }
+    function lock() { const open = panel !== ""; close(); locking.interval = open ? 350 : 1; locking.restart() }      // the panel is gone by then
+    Timer { id: locking; onTriggered: root.exec("~/.local/bin/lumen-lock || pidof hyprlock || hyprlock") }
     // Close first and dispatch a moment later: as the panel gives the keyboard back,
     // Hyprland refocuses the old window, which would undo a workspace switch.
     function closeThen(lua) { close(); later.lua = lua; later.restart() }

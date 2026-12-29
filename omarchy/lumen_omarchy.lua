@@ -27,7 +27,7 @@ o.rebind("SUPER + CTRL + B",             "Control centre", QS .. "control")
 o.rebind("SUPER + CTRL + N",             "Control centre", QS .. "control")
 o.rebind("SUPER + CTRL + O",             "Control centre", QS .. "control")
 o.rebind("SUPER + CTRL + I",             "Toggle stay awake", QS .. "caffeine")
-o.rebind("SUPER + CTRL + L",             "Lock", "pidof hyprlock || hyprlock")
+o.rebind("SUPER + CTRL + L",             "Lock", "~/.local/bin/lumen-lock || pidof hyprlock || hyprlock")
 o.rebind("SUPER + CTRL + ALT + T",       "Show time", DO .. "time")
 o.rebind("SUPER + CTRL + ALT + B",       "Show battery", DO .. "battery")
 

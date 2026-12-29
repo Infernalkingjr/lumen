@@ -10,7 +10,7 @@ const ICONS = { dnd: "notifications_off", night: "nightlight", game: "sports_esp
                 mute: "volume_off", scrollPad: "swipe_vertical", scrollMouse: "mouse" };
 const PAGES = ["themes", "walls", "scenes", "widgets", "discover", "apps", "settings", "keys", "overview", "control", "wifi", "bluetooth", "sound", "power", "clipboard", "emoji", "capture"];
 const WAYS = ["fullscreen", "float", "tile", "hide"];
-const NOT = ["scrollPad", "scrollMouse", "dockPins", "startHidden", "dayTheme", "nightTheme", "original"];
+const NOT = ["scrollPad", "scrollMouse", "dockPins", "startHidden", "dayTheme", "nightTheme", "original", "pieces", "actionKey", "actionTap", "actionHold"];
 const PREFS = Object.keys(Prefs.START).filter(k => !NOT.includes(k));
 
 const NAMES = { animations: "Animations", textSize: "Text size", opacity: "Island background", clock12: "12-hour clock", date: "Date", workspaces: "Workspaces", music: "Music on the island", network: "Network on the island", battery: "Battery on the island",

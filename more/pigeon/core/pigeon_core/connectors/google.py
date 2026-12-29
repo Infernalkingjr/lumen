@@ -1,7 +1,7 @@
 """Pigeon's own mail, calendar and Drive, so an AI finds everything in one place."""
 from datetime import date, timedelta
 
-from ..account import ADDRESS, PigeonError
+from ..account import PigeonError, signed_in
 from .base import Connector, action
 
 
@@ -10,7 +10,7 @@ class Mail(Connector):
     about = "Read and search your email. Sending stays in Pigeon."
 
     def connected(self):
-        return ADDRESS.exists(), "" if ADDRESS.exists() else "Sign in on the Mail page."
+        return bool(signed_in()), "" if signed_in() else "Sign in on the Mail page."
 
     def _mail(self):
         from ..server import backends
@@ -40,7 +40,7 @@ class Calendar(Connector):
     about = "See what's planned, and add events if you allow it."
 
     def connected(self):
-        return ADDRESS.exists(), "" if ADDRESS.exists() else "Sign in on the Mail page."
+        return bool(signed_in()), "" if signed_in() else "Sign in on the Mail page."
 
     def _cal(self):
         from ..server import backends

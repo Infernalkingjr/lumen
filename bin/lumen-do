@@ -4,6 +4,7 @@
 #   snap [fullscreen] | record [sound|mic|silent] [area] | qr | color | share clipboard|file|folder|receive
 #   remind MINUTES TEXT | reminders | forget-reminder UNIT
 #   running (what the shell shows) | idle (start hypridle if it's missing) | night on|off
+#   replay SECONDS sound|mic|silent FPS SCREEN | new-video FOLDER SINCE | read-area | pin-area
 #   clip-line | picture FILE | projects | time | battery | audio-next | qconsole | kbd up|down
 set -u
 
@@ -23,6 +24,9 @@ mine() {   # mine "NAME|NAME": lines of "id name", 15 letters of the name at mos
 stop() {   # stop SIGNAL NAME: fails if there was none
     local p n any=1; while read -r p n; do [ -n "$p" ] && kill "-$1" "$p" && any=0; done <<<"$(mine "$2")"; return $any
 }
+# The recorder can run twice: a recording, and the one that only remembers the last seconds (it has -r). recorders [replay]: which
+replays() { local a; mapfile -d '' -t a < "/proc/$1/cmdline"; for a in "${a[@]}"; do [ "$a" = -r ] && return 0; done; return 1; }
+recorders() { local p n; while read -r p n; do [ -n "$p" ] && { if replays "$p"; then [ "${1:-}" = replay ]; else [ -z "${1:-}" ]; fi; } && echo "$p"; done <<<"$(mine gpu-screen-reco)"; }
 notify() { notify-send -a Lumen "$@" 2>/dev/null; }
 dispatch() { hyprctl dispatch "$1" >/dev/null; }
 
@@ -43,7 +47,8 @@ screenshot)
     [ -f "$f" ] && wl-copy < "$f" && notify -i "$f" "Screenshot saved" "Copied, and saved in Pictures/Screenshots" ;;
 
 record)
-    if stop INT gpu-screen-reco; then
+    now=$(recorders)
+    if [ -n "$now" ] && kill -INT $now; then
         notify "Recording saved" "In Videos/Recordings"
     else
         dir=~/Videos/Recordings; mkdir -p "$dir"
@@ -54,6 +59,35 @@ record)
         setsid gpu-screen-recorder $([ "$(uname -m)" = aarch64 ] && echo -encoder cpu) -w "${what[@]}" -f 60 "${sound[@]}" -o "$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4" >/dev/null 2>&1 &
     fi ;;
 
+replay)
+    # the extra "Save the last seconds" runs this, and tells the recorder itself when to save (USR1). One left over from before goes first
+    old=$(recorders replay); [ -n "$old" ] && kill -INT $old && sleep 0.5
+    [[ $2 =~ ^[0-9]+$ && $4 =~ ^[0-9]+$ ]] || exit 2
+    dir=~/Videos/Replays; mkdir -p "$dir"
+    case $3 in mic) sound=(-a "default_output|default_input") ;; silent) sound=() ;; *) sound=(-a default_output) ;; esac
+    exec gpu-screen-recorder $([ "$(uname -m)" = aarch64 ] && echo -encoder cpu) -w "$5" -f "$4" -r "$2" -c mp4 "${sound[@]}" -o "$dir" ;;
+
+new-video)
+    # the newest one in Videos/$2 since then, once it's all written. $3 is 0 for just the newest
+    for _ in {1..60}; do
+        f=$(find ~/Videos/"${2##*/}" -maxdepth 1 -type f -name '*.mp4' -size +0 -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1); at=${f%%.*}; f=${f#* }
+        if [ -n "$f" ] && [ "$at" -ge "$3" ]; then
+            [ "$3" = 0 ] || { a=$(stat -c %s -- "$f"); sleep 0.6; [ "$a" = "$(stat -c %s -- "$f")" ] && ffprobe -v error -protocol_whitelist file -f mov -i "file:$f" >/dev/null 2>&1; } && { echo "$f"; exit 0; }
+        elif [ "$3" = 0 ]; then exit 1; fi
+        sleep 0.25
+    done; exit 1 ;;
+
+read-area)
+    # the words in a part of the screen, for whoever asked. Nothing is kept
+    g=$(slurp) || exit 3
+    langs=$(tesseract --list-langs 2>/dev/null | tail -n +2 | grep -vx osd | sort -u | awk '{print ($1 == "eng" ? 0 : 1), $1}' | sort | cut -d' ' -f2 | head -4 | paste -sd+)
+    grim -s 2 -g "$g" - | tesseract stdin - -l "${langs:-eng}" 2>/dev/null ;;
+
+pin-area)
+    # a part of the screen as a file in the runtime folder, and where it was
+    g=$(slurp) || exit 3
+    umask 077; f=$(mktemp "$XDG_RUNTIME_DIR/lumen-pin-XXXXXX.png") && grim -g "$g" "$f" && echo "$g $f" ;;
+
 ocr)
     g=$(slurp) || exit 0
     text=$(grim -g "$g" - | tesseract stdin - -l eng 2>/dev/null)
@@ -63,8 +97,8 @@ ocr)
 running)
     # one name a line, and for a recording how long it has been going
     while read -r p n; do
-        case $n in "") ;; gpu-screen-reco) echo "recording $(ps -o etimes= -p "$p" | tr -d ' ')" ;; *) echo "$n" ;; esac
-    done <<<"$(mine 'hypridle|hyprsunset|hyprlock|gpu-screen-reco')"
+        case $n in "") ;; gpu-screen-reco) replays "$p" || echo "recording $(ps -o etimes= -p "$p" | tr -d ' ')" ;; *) echo "$n" ;; esac
+    done <<<"$(mine 'hypridle|hyprsunset|hyprlock|lumen-lock|gpu-screen-reco')"
     echo end ;;
 
 idle) [ -n "$(mine hypridle)" ] || setsid -f hypridle >/dev/null 2>&1 ;;
@@ -162,7 +196,7 @@ battery)
 
 audio-next)
     cur=$(pactl get-default-sink)
-    mapfile -t sinks < <(pactl list short sinks | awk '{print $2}')
+    mapfile -t sinks < <(pactl list short sinks | awk '$2 != "lumen-sound" {print $2}')     # that one is Lumen's equalizer
     for i in "${!sinks[@]}"; do [ "${sinks[$i]}" = "$cur" ] && next=${sinks[$(( (i + 1) % ${#sinks[@]} ))]}; done
     [ -n "${next:-}" ] && pactl set-default-sink "$next" && \
         notify "Audio output" "$(pactl list sinks | awk -v s="$next" '/Name:/ {n=$2} /Description:/ && n==s {sub(/.*Description: /,""); print; exit}')" ;;
@@ -179,5 +213,5 @@ kbd)
     [ -n "$dev" ] && brightnessctl -d "$dev" set "$([ "${2:-up}" = up ] && echo +1 || echo 1-)" >/dev/null ;;
 
 *)
-    sed -n '2,7p' "$0"; exit 1 ;;
+    sed -n '2,8p' "$0"; exit 1 ;;
 esac

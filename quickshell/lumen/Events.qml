@@ -18,6 +18,8 @@ Singleton {
     // what to say when there's nothing to list
     readonly property string empty: !ready ? "Loading" : failed ? "Couldn't reach the calendar" : "Nothing today or tomorrow"
     function when(e) { return (e.isToday ? "Today" : "Tomorrow") + (e.time === "all day" ? ", all day" : " " + e.time) }
+    readonly property bool onBar: Prefs.pieces.includes("x.nextevent") && !Lumen.islandHidden      // an extra
+    onOnBarChanged: check()
     function tone(i) { return [Theme.blue, Theme.magenta, Theme.green, Theme.yellow, Theme.cyan][i % 5] }
 
     Process {
@@ -34,7 +36,7 @@ Singleton {
         }
     }
     function check() {
-        if (!Desktop.covered && Desktop.on && Desktop.isOn("calendar") && Date.now() - checked > 14.5 * 60000) { checked = Date.now(); proc.running = true }
+        if ((onBar || (!Desktop.covered && Desktop.on && Desktop.isOn("calendar"))) && Date.now() - checked > 14.5 * 60000) { checked = Date.now(); proc.running = true }
     }
     Connections { target: Desktop; function onCoveredChanged() { w.check() } function onPlacesChanged() { w.check() } }
     SystemClock { id: clock; precision: SystemClock.Minutes; onDateChanged: w.check() }

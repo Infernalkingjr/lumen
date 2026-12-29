@@ -102,7 +102,7 @@ def serve():
     from .calls import Calls
     calls = Calls(lambda state: tell("calls", state))
     # Sending has its own connection, so it can't disturb the reader.
-    lanes = {"me": (Account(), {"state", "sign_in", "sign_out", "use_ai"}), "mail": (make_mail(), MAIL), "read": (make_mail(), {"thread"}), "ahead": (make_mail(), {"ahead"}), "near": (make_mail(), NEAR),
+    lanes = {"me": (Account(), {"state", "sign_in", "sign_out", "use_ai", "find_google", "use_google"}), "mail": (make_mail(), MAIL), "read": (make_mail(), {"thread"}), "ahead": (make_mail(), {"ahead"}), "near": (make_mail(), NEAR),
              "later": (Later(), {"list", "back", "snooze", "remind", "clear", "keep", "told"}),
              "writing": (Writing(), {"keep", "forget", "left"}),
              "cal": (make_calendar(), CALENDAR), "out": (make_mail(), {"send"}),

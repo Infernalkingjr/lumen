@@ -36,7 +36,7 @@ Item {
                 }
                 IconButton { icon: "settings"; onClicked: if (Prefs.original) Lumen.openStudio("settings"); else Lumen.openSettings("") }
                 IconButton { icon: "palette"; onClicked: Lumen.openStudio("themes") }
-                IconButton { icon: "lock"; onClicked: { Lumen.close(); Lumen.exec("hyprlock") } }
+                IconButton { icon: "lock"; onClicked: Lumen.lock() }
                 IconButton { icon: "power_settings_new"; iconColor: Theme.red; onClicked: Lumen.toggle("power") }
             }
 

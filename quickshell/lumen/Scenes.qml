@@ -19,6 +19,7 @@ Singleton {
     property var beforeList: null    // or the list before a change to it
     property string current: ""      // the last one switched to
     readonly property bool busy: phase !== ""
+    readonly property var trial: Extras.on("forumscenes") ? ScenesTrial : null      // one from the forum that goes back by itself. Also after a restart
     // the ones that come with Lumen, and the desktop from before one of them: that's always kept
     readonly property var made: Ready.scenes(Lumen.wallDir)
     readonly property var offers: made.filter(r => Names.find(list, r.name) < 0 && !gone.includes(r.wallpaper))

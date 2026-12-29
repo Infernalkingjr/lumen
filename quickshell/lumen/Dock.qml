@@ -121,6 +121,7 @@ Variants {
             }
         }
 
+        Loader { active: Extras.on("docktrain"); source: active ? "extras/DockTrain.qml" : ""; x: over_.x; y: over_.y - 29; width: bar.width; height: 30; onLoaded: item.free = Qt.binding(() => win.visible && win.out) }
         // the windows of the app under the pointer, and what can be done with it
         Item { id: bridge; x: bubble.x; width: bubble.width; anchors.top: bubble.bottom; height: 10; HoverHandler { id: inBridge } }
         Rectangle {

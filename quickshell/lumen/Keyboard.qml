@@ -15,7 +15,7 @@ Singleton {
     }
     Process {
         id: read
-        running: Prefs.layout
+        running: Prefs.layout || Prefs.pieces.includes("keyboard")
         command: ["hyprctl", "devices", "-j"]
         stdout: StdioCollector { onStreamFinished: { try { const k = JSON.parse(text).keyboards; root.code = root.short_((k.find(x => x.main) ?? k[0])?.active_keymap ?? "") } catch (e) {} } }
     }

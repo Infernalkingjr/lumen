@@ -428,10 +428,55 @@ def clock_lock(t, wallpaper):
     return "".join(out)
 
 
+def lock_extras(t, wallpaper, conf):
+    """The extra "More on the lock screen" (Settings, Extras): the cover behind it, the words, the weather and so on.
+    Lumen keeps what they say in small files, and hyprlock only shows those. Nothing somebody typed or a song is called
+    gets into these settings. A file that isn't there is an empty line, and the password box is the same as always."""
+    try:
+        with open(LUMEN + "/extras.json") as f:
+            mine = json.load(f)["lockscreen"]
+        if mine.get("on") is not True:
+            return conf
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return conf
+    has = lambda key: mine.get(key) is not False
+    dir_ = HOME + "/.cache/lumen/lock"
+    write(dir_ + "/wall", wallpaper or "")
+    show = lambda name, ms: f"cmd[update:{ms}] cat ~/.cache/lumen/lock/{name} 2>/dev/null || echo ' '"
+    if has("cover") and wallpaper:
+        conf = re.sub(r"(background \{\n(?:.*\n)*?)\}", r"\1    reload_time = 2\n    reload_cmd = cat ~/.cache/lumen/lock/back 2>/dev/null || cat ~/.cache/lumen/lock/wall\n    crossfade_time = 0.6\n}", conf, count=1)
+    if has("buttons"):
+        conf = conf.replace("hide_cursor = true", "hide_cursor = false", 1)
+    big = load_state()["lock"] == "clock"
+    out = [conf]
+    for screen, k in screens():
+        px = lambda *n: ", ".join(str(round(v * k)) for v in n)
+
+        def label(text, x, y, size, color="text", font="Inter Display", halign="center", valign="bottom", **more):
+            kw = {"text": text, "color": f"rgba({hex8(t[color])})", "font_size": px(size), "font_family": font, "position": px(x, y), "halign": halign, "valign": valign,
+                  "shadow_passes": 2, "shadow_size": 3, "shadow_boost": 0.8, "zindex": 1, **more}
+            out.append("label {\n    monitor = " + screen + "\n" + "".join(f"    {a} = {v}\n" for a, v in kw.items()) + "}\n")
+
+        if has("weather") or has("count"):
+            if big:
+                label(show("info", 5000), -60, -50, 16, halign="right", valign="top")
+            else:
+                label(show("info", 5000), 0, 40, 15, color="subtext", valign="center")
+        if has("words"):
+            label(show("words", 400), 0, 142 if big else 168, 19 if big else 21, font="Inter Display Bold")
+        if has("buttons"):
+            label(show("song", 1000), 0, 112 if big else 128, 12, color="subtext")
+            for x, name in ((-64, "previous"), (0, "toggle"), (64, "next")):
+                label(show(name, 1000), x, 58 if big else 68, 26, font="Material Symbols Rounded", onclick=f"qs -c lumen ipc call lock {name}")
+        if str(mine.get("message") or "").strip():
+            label(show("message", 60000), 0, 24, 12, color="subtext")
+    return "".join(out)
+
+
 def apply_hyprlock(t, wallpaper):
     wallpaper = still(wallpaper)
     if load_state()["lock"] == "clock":
-        return write(CFG + "/hypr/hyprlock.conf", clock_lock(t, wallpaper))
+        return write(CFG + "/hypr/hyprlock.conf", lock_extras(t, wallpaper, clock_lock(t, wallpaper)))
     r, g, b = rgb(t["bg"])
     conf = f"""# written by `lumen theme set`, don't edit
 general {{
@@ -485,7 +530,7 @@ input-field {{
     valign = center
 }}
 """
-    write(CFG + "/hypr/hyprlock.conf", conf)
+    write(CFG + "/hypr/hyprlock.conf", lock_extras(t, wallpaper, conf))
 
 
 def apply_gtk(t):

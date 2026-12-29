@@ -1,4 +1,6 @@
 .pragma library
+.import "ActionRules.js" as Action
+.import "PieceRules.js" as Pieces
 // Every setting: what it starts as, and what it can be (true/false if there's no list).
 const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date: false, workspaces: true, music: true, network: true,
                 battery: true, percent: false, popup: 6, low: 15, last: 5, saveAt: 0, scrollPad: "", scrollMouse: "", checkUpdates: true,
@@ -6,11 +8,14 @@ const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date:
                 // the island's look. original: everything the way it was before there were styles
                 original: true, place: "top", side: "center", attach: true, corners: "round", barSize: 36, ink: "theme", edge: false,
                 info: "icons", spaces: "dots", seconds: false, day: false, layout: false,
+                pieces: [],       // a bar built by hand: its pieces in order. Empty: what the settings above say
                 barFont: "Inter", font: "Inter", bigFont: "Inter",
                 // Alt+Tab with pictures, and the Print key for drawing on it
                 switcher: false, draw: false,
                 // the forum: a card for new messages, and the wallpaper on its pages (nobody else sees it)
                 forumNotes: true, forumWall: false,
+                // the action button: its key, and what a tap and a hold do. Only you set these: not a scene, not the AI
+                actionKey: "", actionTap: "", actionHold: "",
                 // the dock, and hidden windows
                 dock: false, dockHide: false, dockSize: 44, dockPins: [], startHidden: [] };
 const LISTS = { textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],
@@ -22,7 +27,7 @@ const THEMES = ["dayTheme", "nightTheme"], FONTS = ["barFont", "font", "bigFont"
 
 // A style is everything about the look at once. Each says only what is different from the start.
 const LOOK = ["original", "place", "side", "attach", "corners", "barSize", "ink", "edge", "info", "spaces", "seconds", "day", "date", "layout", "workspaces",
-              "network", "percent", "barFont", "font", "bigFont"];
+              "network", "percent", "pieces", "barFont", "font", "bigFont"];
 const PILL = { original: false, attach: false, barSize: 30, barFont: "Monocraft", info: "text", seconds: true, day: true, layout: true, percent: true, workspaces: false, network: false };
 const CHILL = { original: false, attach: false, ink: "black", info: "full", spaces: "numbers", barFont: "Monocraft", font: "Monocraft", bigFont: "Monocraft" };
 const STYLES = [
@@ -39,6 +44,9 @@ const STYLES = [
 
 function ok(key, v) {
     if (!Object.keys(START).includes(key)) return false;
+    if (key === "actionKey") return Action.okKey(v);
+    if (key === "actionTap" || key === "actionHold") return Action.okDo(v);
+    if (key === "pieces") return Pieces.ok(v);
     if (THEMES.includes(key)) return typeof v === "string" && /^[a-z0-9-]{1,48}$/.test(v);
     if (FONTS.includes(key)) return typeof v === "string" && /^[^\s\x00-\x1f"<>\\/;][^\x00-\x1f"<>\\/;]{0,63}$/.test(v);
     if (APPS.includes(key)) return Array.isArray(v) && v.length <= 40 && v.every(a => typeof a === "string" && /^[\w][\w.+ -]{0,99}$/.test(a));

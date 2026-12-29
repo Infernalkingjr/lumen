@@ -211,6 +211,7 @@ PanelWindow {
             IconButton { icon: "line_weight"; implicitWidth: 36; implicitHeight: 36; Layout.leftMargin: 4; onClicked: win.size = (win.size + 1) % 3; iconSize: [15, 19, 24][win.size] }
             Rectangle { implicitWidth: 1; implicitHeight: 24; color: Theme.alpha(Theme.text, 0.15); Layout.leftMargin: 6; Layout.rightMargin: 6 }
             IconButton { icon: "undo"; implicitWidth: 36; implicitHeight: 36; onClicked: win.back() }
+            IconButton { visible: Extras.on("shotframe"); icon: "filter_frames"; active: Draw.framed; implicitWidth: 36; implicitHeight: 36; onClicked: Draw.framed = !Draw.framed }
             IconButton { icon: "content_copy"; implicitWidth: 36; implicitHeight: 36; onClicked: win.finish(false) }
             PillButton { text: "Save"; primary: true; Layout.leftMargin: 4; onClicked: win.finish(true) }
         }

@@ -131,6 +131,14 @@ Singleton {
             activities = i < 0 ? [a, ...activities].slice(0, 12) : activities.map((o, n) => n === i ? a : o);
         });
     }
+    // Lumen's own extras can show one too, without a manifest. fn(action) hears its buttons, "open" is the card itself
+    property var ours: ({})
+    function show(id, data, fn) {
+        const a = Schema.activity(JSON.stringify(data)); a.app = "lumen " + id; a.name = data.name ?? "Lumen"; a.icon = a.icon || "extension"; a.canOpen = data.open === true; a.expires = Date.now() + a.seconds * 1000;
+        ours[a.app] = fn ?? (() => {}); check(a.image);
+        activities = activities.some(o => o.app === a.app) ? activities.map(o => o.app === a.app ? a : o) : [a, ...activities].slice(0, 12);
+    }
+    function hide(id) { clearActivity("lumen " + id) }
     function clearActivity(id) { if (activities.some(a => a.app === id)) activities = activities.filter(a => a.app !== id) }
     Timer {
         interval: 5000; repeat: true
@@ -239,6 +247,7 @@ Singleton {
     // ---------- the user pressed something ----------
     // The app hears about it, and if its manifest names a command for it, that runs too.
     function run(id, action, from, key) {
+        if (id.startsWith("lumen ")) { const f = ours[id]; if (f) f(action); return }
         const m = manifests[id];
         if (!m) return;
         const cmd = action === "open" ? m.open : (Object.prototype.hasOwnProperty.call(m.actions, action) ? m.actions[action] : null);

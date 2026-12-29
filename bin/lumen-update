@@ -30,9 +30,9 @@ latest() { curl -fsSL --proto '=https,http' -m 20 "$base/version.json" 2>/dev/nu
 # ---- from the project folder
 changed() {   # the files that differ
     local f t
-    for f in "$src"/quickshell/lumen/*.{qml,js} "$src"/bin/lumen*; do
-        case $f in "$src/bin/"*) t=$HOME/.local/bin/${f##*/} ;; *) t=$here/${f##*/} ;; esac
-        cmp -s "$f" "$t" || echo "$f"
+    for f in "$src"/quickshell/lumen/*.{qml,js} "$src"/quickshell/lumen/{extras,lock}/*.{qml,js} "$src"/bin/lumen*; do
+        case $f in "$src/bin/"*) t=$HOME/.local/bin/${f##*/} ;; *) t=$here/${f#"$src/quickshell/lumen/"} ;; esac
+        [ ! -e "$f" ] || cmp -s "$f" "$t" || echo "$f"
     done
 }
 stop() { for _ in 1 2 3; do timeout 20 quickshell kill -c lumen --any-display >/dev/null 2>&1 || break; done; }
@@ -43,7 +43,7 @@ from_folder() {
     old=$cache/previous; rm -rf -- "${old:?}"; mkdir -p "$old/bin"
     cp -r "$here" "$old/shell" && cp -P "$HOME"/.local/bin/lumen* "$old/bin/" || fail "couldn't keep a copy of the old version"
     stop
-    mkdir -p "$C/lumen/themes" "$HOME/Pictures/Wallpapers" && cp "$src"/themes/*.json "$C/lumen/themes/" && { cp --update=none "$src"/wallpapers/*.live.png "$HOME/Pictures/Wallpapers/"; true; } &&
+    mkdir -p "$C/lumen/themes" "$HOME/Pictures/Wallpapers" && cp "$src"/themes/*.json "$C/lumen/themes/" && { cp --update=none "$src"/wallpapers/{*.live.png,moonrise.jpg} "$HOME/Pictures/Wallpapers/"; true; } &&
         cp -r "$src/quickshell/lumen/." "$here/" && install -m 755 "$src"/bin/lumen* "$HOME/.local/bin/" && up && return
     stop; rm -rf -- "${here:?}"; cp -r "$old/shell" "$here"; cp -Pf --remove-destination "$old"/bin/* "$HOME/.local/bin/"; up   # -P: Lumen Files is a link, and has to stay one
     fail "the new version didn't start, so the old one is back"

@@ -51,10 +51,10 @@ Singleton {
     function setPhoto(p) { photo = p.slice(0, 4096); save.restart() }
     function setShortcuts(l) { shortcuts = l; save.restart(); looked("shortcuts") }
     // every widget there is: built in, then one per app that sent one
-    readonly property var all: builtin.concat(Object.values(Apps.widgets).filter(w => !appsOff.includes(w.app))
+    readonly property var all: builtin.concat(Extras.widgets).concat(Object.values(Apps.widgets).filter(w => !appsOff.includes(w.app))
         .map(w => ({ id: "app:" + w.app, icon: w.icon, name: w.title, about: "From " + (Apps.manifests[w.app]?.name ?? w.app), app: w.app })))
 
-    function isOn(id) { return places[id]?.on ?? !extra.includes(id) }
+    function isOn(id) { return places[id]?.on ?? !(extra.includes(id) || Extras.get(id)) }
     function look(id) { return places[id]?.look ?? common }
     // when every widget that's on has been given the same look, one without a look gets it too
     readonly property string common: {

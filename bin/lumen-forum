@@ -3,7 +3,7 @@
   lumen-forum connect      opens the forum in your browser, and connects once you say so there
   lumen-forum disconnect
   lumen-forum run          JSON lines: what happens on the forum goes out, what Lumen wants comes in
-The key it gets is in ~/.local/share/lumen/forum.json, only for you to read. It can chat and set the forum's look, nothing about your account."""
+The key it gets is in ~/.local/share/lumen/forum.json, only for you to read. It can chat, vote, write a thread and set the forum's look and your status, nothing else about your account."""
 import hashlib
 import hmac
 import http.server
@@ -23,6 +23,7 @@ import urllib.request
 
 HOME = os.path.expanduser("~")
 KEY, FACES = os.path.join(HOME, ".local/share/lumen/forum.json"), os.path.join(HOME, ".cache/lumen/forum")
+SHELF = os.path.join(HOME, ".cache/lumen/forum-scenes")         # small pictures, and a scene on its way in
 URL = os.environ.get("LUMEN_FORUM_URL", "https://lumen-forum.pages.dev").rstrip("/")
 if not re.fullmatch(r"https://[\w.-]+|http://127\.0\.0\.1:\d+", URL):
     sys.exit("lumen-forum: LUMEN_FORUM_URL has to be https")
@@ -130,6 +131,7 @@ def forget():
     if os.path.exists(KEY):
         os.unlink(KEY)
     shutil.rmtree(FACES, ignore_errors=True)
+    shutil.rmtree(SHELF, ignore_errors=True)
 
 
 # ---------- while Lumen runs ----------
@@ -235,8 +237,38 @@ class Line:
     look, wall = "", ""          # what was sent last
 
 
+def fetched(t, path, name, starts):
+    """Something from the forum in a file of ours. The name is ours too."""
+    p = os.path.join(SHELF, name)
+    os.makedirs(SHELF, mode=0o700, exist_ok=True)
+    b = ask(path, token=t, raw=True, wait=60)
+    if b[:len(starts)] != starts:
+        raise ValueError("The forum sent something else")
+    with open(p + ".part", "wb") as f:
+        f.write(b)
+    os.replace(p + ".part", p)
+    return {"path": p}
+
+
+# what the extras ask for: the address, and which words go along. Nothing that isn't here can be asked
+ASK = {"search": ("/api/v1/search", "q"), "items": ("/api/v1/items", "kind sort q tag page"), "battle": ("/api/v1/battle", ""), "day": ("/api/v1/day", ""), "plans": ("/api/v1/plans", ""), "week": ("/api/v1/week", "")}
+TELL = {"react": ("/api/v1/react", "what id kind"), "thing": ("/api/v1/things/{}", "vote tick drop come add"), "card": ("/api/v1/chats/{}/card", "card title lines at about"), "doodle": ("/api/v1/chats/{}/doodle", "data"),
+        "me": ("/api/v1/me", "status hours online poke"), "poke": ("/api/v1/poke/{}", ""), "poked": ("/api/v1/pokes/seen", ""), "vote": ("/api/v1/battle", "item"), "planvote": ("/api/v1/plans/{}/vote", ""), "write": ("/api/v1/threads", "in title body")}
+
+
 def do(t, j):
     what, i = j.get("do"), int(j.get("id") or 0)
+    if what in ASK:
+        path, words = ASK[what]
+        return ask(path + "?" + urllib.parse.urlencode({k: str(j[k]) for k in words.split() if k in j}), token=t)
+    if what in TELL:
+        path, words = TELL[what]
+        return ask(path.format(i), {k: str(j[k]) for k in words.split() if k in j}, t)
+    if what == "pic":
+        have = os.path.join(SHELF, f"{i}.webp")
+        return {"path": have} if os.path.exists(have) else fetched(t, f"/api/v1/items/{i}/pic", f"{i}.webp", b"RIFF")
+    if what == "scene":
+        return fetched(t, f"/api/v1/items/{i}/file", "new.lumenscene", b"PK")
     if what == "chat":
         return ask(f"/api/v1/chats/{i}?" + urllib.parse.urlencode({k: int(j[k]) for k in ("seen", "before") if j.get(k)}), token=t)
     if what == "thread":

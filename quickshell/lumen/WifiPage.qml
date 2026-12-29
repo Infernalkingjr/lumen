@@ -35,6 +35,7 @@ ColumnLayout {
         onBack: page.back(); onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
     }
     Label { visible: page.problem !== ""; text: page.problem; color: Theme.yellow; font.pixelSize: Theme.px(11); wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.leftMargin: 6 }
+    WifiExtras { id: net; visible: net.any; Layout.fillWidth: true }
     ListView {
         id: list
         Layout.fillWidth: true
@@ -60,6 +61,7 @@ ColumnLayout {
                 title: cell.modelData.name; on: cell.modelData.connected; busy: cell.modelData.stateChanging
                 about: on ? "Connected. Click to disconnect" : busy ? "Connecting" : cell.modelData.known ? "Saved" : page.open_(cell.modelData) ? "Open, no password" : ""
                 onClicked: page.press(cell.modelData)
+                IconButton { visible: cell.modelData.connected && Extras.on("wifiqr"); icon: "qr_code_2"; iconSize: 17; active: net.code !== null; onClicked: net.show("") }
                 Icon { visible: !page.open_(cell.modelData) && !cell.modelData.known; name: "lock"; size: 15; color: Theme.subtext; Layout.rightMargin: 6 }
                 IconButton { visible: cell.modelData.known; icon: "delete"; iconSize: 16; iconColor: Theme.subtext; onClicked: cell.modelData.forget() }
             }

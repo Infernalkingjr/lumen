@@ -8,10 +8,17 @@ Singleton {
     id: root
     property var popups: []
     // from the notification daemon, then from connected apps (see Apps), then the battery warning
-    readonly property var history: server.trackedNotifications.values.concat(Apps.notifs, Battery.notes, Todo.notes)
+    readonly property var history: server.trackedNotifications.values.concat(Apps.notifs, Battery.notes, Todo.notes, Extras.on("snooze") ? Hush.notes : [])
     readonly property bool important: popups.some(p => p.always)   // the island has to be seen now
 
-    function dismissPopup(n) { popups = popups.filter(p => p !== n); if (held.includes(n)) held = held.filter(p => p !== n) }
+    // a reply being typed into one of them (an extra). It stays, first, and new ones wait: nothing may slip under the words
+    property var typing: null
+    property string draft: ""
+    function type(n) { draft = ""; typing = n }
+    function send() { const n = typing, t = draft.trim(); typing = null; draft = ""; if (n && t && history.includes(n)) n.sendInlineReply(t) }
+    Connections { target: Lumen; function onPanelChanged() { root.typing = null } }
+
+    function dismissPopup(n) { if (typing === n) typing = null; popups = popups.filter(p => p !== n); if (held.includes(n)) held = held.filter(p => p !== n) }
 
     // Each popup leaves on its own timer; hovering the island holds them all.
     property bool paused: false
@@ -21,7 +28,7 @@ Singleton {
         running: root.popups.some(p => !p.sticky)
         onTriggered: {
             const now = Date.now();
-            if (root.paused) {
+            if (root.paused || root.typing) {
                 for (const k in root.expiry) root.expiry[k] += interval;
                 return;
             }
@@ -46,8 +53,9 @@ Singleton {
         popups = [];
     }
 
-    // Game mode and the focus timer: they wait, and come up together when it ends.
-    readonly property bool quiet: Game.on || Focus.quiet
+    // Game mode, the focus timer, and the extras for it (quiet hours, class, sharing): they wait, and come up together when it ends.
+    readonly property string hush: ["quiethours", "quietclass", "quietshare"].some(e => Extras.on(e)) ? Hush.why : ""
+    readonly property bool quiet: Game.on || Focus.quiet || hush !== "" || typing !== null
     onQuietChanged: {
         if (quiet) return;
         const list = held; held = [];
@@ -57,17 +65,20 @@ Singleton {
 
     // show it in the island for a few seconds
     function pop(n) {
-        if (!n.always && quiet && !Lumen.dnd && n.urgency !== NotificationUrgency.Critical) { held = [...held, n].slice(-20); return }
-        if (!n.always && Lumen.dnd && n.urgency !== NotificationUrgency.Critical) return;
+        const through = n.always || n.urgency === NotificationUrgency.Critical || Extras.on("vip") && Hush.vip(n);
+        if (!through && Extras.on("mutetoday") && Hush.muted(n.appName)) return;
+        if (!n.always && typing !== null && !Lumen.dnd || !through && quiet && !Lumen.dnd) { held = [...held, n].slice(-20); return }
+        if (!through && Lumen.dnd) return;
         expiry[n.id] = n.sticky ? Infinity : Date.now() + (n.expireTimeout > 0 ? Math.min(n.expireTimeout, n.plain ? 30000 : Math.max(8000, Prefs.popup * 1000)) : Prefs.popup * 1000);
         const all = [n, ...popups];
-        popups = [...all.filter(p => p.sticky), ...all.filter(p => !p.sticky)].slice(0, 5);
+        popups = [...all.filter(p => p === typing), ...all.filter(p => p.sticky && p !== typing), ...all.filter(p => !p.sticky && p !== typing)].slice(0, 5);
     }
 
     NotificationServer {
         id: server
         keepOnReload: true
         actionsSupported: true
+        inlineReplySupported: Extras.on("reply")
         imageSupported: true
         bodyMarkupSupported: true
         persistenceSupported: true

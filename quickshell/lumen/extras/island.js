@@ -1,0 +1,55 @@
+.pragma library
+// See ExtraRules.js for what goes in here
+const LIST = [
+    // ---------- the island itself ----------
+    { id: "camdot", n: [15, 16, 17], name: "Camera and screen dot", about: "Red while the camera is on, purple while an app sees the screen. Point at it for which app", icon: "videocam", group: "island", kind: "core" },
+    { id: "edgehide", n: [14], name: "Hide it at the edge", about: "The island comes when the pointer touches the edge, and windows get its room", icon: "vertical_align_top", group: "island", kind: "core" },
+    { id: "scrollvol", n: [7], name: "Scroll for the volume", about: "Anywhere on the island", icon: "volume_up", group: "island", kind: "core" },
+    { id: "midpause", n: [8], name: "Middle-click pauses music", about: "Instead of opening the launcher", icon: "play_pause", group: "island", kind: "core" },
+    { id: "fullbar", n: [54], name: "Full-width bar", about: "The island is a bar over the whole screen. In a bar you build, spaces push things apart", icon: "call_to_action", group: "island", kind: "core" },
+    { id: "pills", n: [53], name: "Separate pills", about: "Everything on the island gets a pill of its own", icon: "more_horiz", group: "island", kind: "core" },
+    { id: "battline", n: [18], name: "Battery as the outline", about: "A line around the island, as long as there's charge", icon: "battery_status_good", group: "island", kind: "core" },
+    { id: "seconddot", n: [5], name: "A dot for the second thing", about: "When two apps show something, the second is a small dot next to the island", icon: "motion_mode", group: "island", kind: "core" },
+    { id: "rollnums", n: [25], name: "Numbers roll", about: "The clock and the percentages roll over when they change", icon: "swap_vert", group: "island", kind: "core" },
+
+    // ---------- notifications ----------
+    { id: "codes", n: [178], name: "Copy login codes", about: "A button in the notification when there's a code in it", icon: "password", group: "notifs", kind: "core" },
+    { id: "reply", n: [176], name: "Reply in the notification", about: "For apps that can do it. Apps that are open need a restart first", icon: "reply", group: "notifs", kind: "core" },
+    { id: "snooze", n: [177], name: "Snooze", about: "A button that puts a notification away and brings it back later", icon: "snooze", group: "notifs", kind: "core",
+      opts: [{ key: "min", name: "Back in", type: "choice", start: "60", options: [{ v: "10", name: "10 minutes" }, { v: "30", name: "Half an hour" }, { v: "60", name: "An hour" }, { v: "180", name: "3 hours" }] }] },
+    { id: "mutetoday", n: [183], name: "Mute one app for today", about: "The bell in a notification. It still ends up in the control centre", icon: "notifications_off", group: "notifs", kind: "core" },
+    { id: "quiethours", n: [179], name: "Quiet hours", about: "Notifications wait, and come up when it's over", icon: "bedtime", group: "notifs", kind: "core",
+      opts: [{ key: "from", name: "From", type: "text", start: "22:00", max: 8, about: "22:00 or 10 pm" }, { key: "to", name: "To", type: "text", start: "07:00", max: 8, about: "07:00 or 7 am" }] },
+    { id: "quietshare", n: [180], name: "Quiet while sharing the screen", about: "Notifications wait until an app stops seeing the screen", icon: "screen_share", group: "notifs", kind: "core",
+      opts: [{ key: "rec", name: "While recording too", type: "switch", start: true }] },
+    { id: "quietclass", n: [220], name: "Quiet during class", about: "Notifications wait while a class from your timetable is on", icon: "school", group: "school", kind: "core" },
+    { id: "vip", n: [182], name: "Always let through", about: "People and apps that come through whatever is set", icon: "star", group: "notifs", kind: "core",
+      opts: [{ key: "who", name: "Who", type: "text", start: "", max: 300, about: "Names with commas between them" }] },
+
+    // ---------- pieces for the bar ----------
+    { id: "words", n: [71], name: "Your own words", about: "Any text you type, on the bar", icon: "text_fields", group: "bar", kind: "piece", file: "Words.qml",
+      opts: [{ key: "text", name: "Text", type: "text", start: "hello", max: 40 }] },
+    { id: "script", n: [70], name: "Your own command", about: "Runs it again and again and shows the first line it says", icon: "terminal", group: "bar", kind: "piece", file: "Script.qml",
+      opts: [{ key: "run", name: "Command", type: "text", start: "", max: 400, enter: true, about: "It gets 10 seconds at most" }, { key: "every", name: "Every (seconds)", type: "number", start: 30, min: 2, max: 86400 }] },
+    { id: "nextevent", n: [68], name: "Next event", about: "From your calendar in Pigeon", icon: "event", group: "bar", kind: "piece", file: "NextEvent.qml", needs: "pigeon" },
+    { id: "unread", n: [67], name: "Unread mail", about: "Only how many. Click it for your inbox", icon: "mail", group: "bar", kind: "piece", file: "Unread.qml", needs: "pigeon" },
+    { id: "class", n: [201, 203], name: "Next class", about: "With its room and how long it still is. Click it for your timetable", icon: "school", group: "school", kind: "piece", file: "NextClass.qml" },
+    { id: "timetable", n: [202], name: "Timetable", about: "Type your classes in once, for the piece and the quiet", icon: "calendar_view_week", group: "school", kind: "tool", file: "Timetable.qml" },
+    { id: "wintitle", n: [10], name: "Window name", about: "What the window you're in is called", icon: "web_asset", group: "bar", kind: "piece", file: "WinTitle.qml",
+      opts: [{ key: "what", name: "Show", type: "choice", start: "title", options: [{ v: "title", name: "Its title" }, { v: "app", name: "The app" }] }, { key: "wide", name: "Widest (pixels)", type: "number", start: 220, min: 60, max: 600 }] },
+    { id: "locks", n: [69], name: "Caps Lock", about: "Only there while it's on", icon: "keyboard_capslock", group: "bar", kind: "piece", file: "Locks.qml",
+      opts: [{ key: "num", name: "Num Lock too", type: "switch", start: false }] },
+    { id: "countdown", n: [61], name: "Countdown", about: "Days until a date", icon: "event_upcoming", group: "bar", kind: "piece", file: "Countdown.qml",
+      opts: [{ key: "date", name: "Date", type: "text", start: "", max: 12, about: "2027-06-20, or 06-20 for every year" }, { key: "name", name: "What for", type: "text", start: "", max: 24 }] },
+    { id: "zone", n: [62], name: "Another time zone", about: "The time somewhere else", icon: "public", group: "bar", kind: "piece", file: "Zone.qml",
+      opts: [{ key: "zone", name: "City", type: "text", start: "", max: 40, enter: true, about: "Seoul, or Asia/Seoul" }, { key: "name", name: "Call it", type: "text", start: "", max: 16 }] },
+    { id: "ping", n: [65], name: "Ping", about: "How long the internet takes to answer", icon: "network_ping", group: "bar", kind: "piece", file: "Ping.qml", needs: "ping",
+      opts: [{ key: "host", name: "Who to ask", type: "text", start: "1.1.1.1", max: 200, enter: true }] },
+    { id: "players", n: [66], name: "Minecraft players", about: "How many are on a server. Asks it once a minute", icon: "groups", group: "bar", kind: "piece", file: "Players.qml", needs: "python3",
+      opts: [{ key: "server", name: "Server", type: "text", start: "", max: 200, enter: true, about: "Its address" }] },
+    { id: "sun", n: [64], name: "Sunrise and sunset", about: "Where the sun is, and when it comes up or goes down", icon: "wb_twilight", group: "bar", kind: "piece", file: "Sun.qml",
+      opts: [{ key: "where", name: "Where", type: "text", start: "", max: 40, about: "40.7, -74. Empty is your time zone's city" }] },
+    { id: "moon", n: [63], name: "Moon", about: "How much of it is lit", icon: "dark_mode", group: "bar", kind: "piece", file: "Moon.qml",
+      opts: [{ key: "name", name: "Its name too", type: "switch", start: false }] },
+    { id: "fan", n: [72], name: "Fan", about: "The fastest one, in turns a minute", icon: "mode_fan", group: "bar", kind: "piece", file: "Fan.qml" }
+];

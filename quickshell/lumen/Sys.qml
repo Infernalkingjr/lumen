@@ -89,7 +89,7 @@ Singleton {
                 if (!lines.includes("end")) return;
                 root.idleDaemon = lines.includes("hypridle");
                 root.nightLight = lines.includes("hyprsunset");
-                root.locked = lines.includes("hyprlock");
+                root.locked = lines.includes("hyprlock") || lines.includes("lumen-lock");
                 const rec = lines.find(l => l.startsWith("recording "));
                 root.recording = rec !== undefined;
                 if (rec) root.recSeconds = parseInt(rec.slice(10)) || 0;

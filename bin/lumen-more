@@ -16,7 +16,7 @@ of() {   # of ID: where everything of it is
 seen=$HOME/.config/lumen/more-seen      # the ones auto had its turn with
 wants() {   # wants ID: the programs it can't do without
     case $1 in
-    pigeon) echo qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland libsecret python gcc make
+    pigeon) echo qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland libsecret gnome-online-accounts-gtk python gcc make
         # something has to keep the sign-in safe: KDE's wallet does it too
         busctl --user list --acquired --activatable 2>/dev/null | grep -q '^org.freedesktop.secrets ' || echo gnome-keyring ;;
     hum) echo python python-gobject gtk4 libadwaita gstreamer gst-plugins-base gst-plugins-good gst-libav nodejs ;;

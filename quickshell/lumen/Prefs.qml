@@ -13,7 +13,7 @@ Singleton {
 
     readonly property bool animations: all.animations
     readonly property real textSize: all.textSize
-    readonly property real opacity: all.opacity
+    readonly property real opacity: Extras.on("contrast") || Extras.on("win98") ? 1 : Extras.on("glassy") ? Math.min(0.58, all.opacity) : all.opacity
     readonly property bool clock12: all.clock12
     readonly property bool date: all.date
     readonly property bool workspaces: all.workspaces
@@ -37,7 +37,7 @@ Singleton {
     readonly property string place: all.place
     readonly property string side: all.side
     readonly property bool attach: all.attach
-    readonly property string corners: all.corners
+    readonly property string corners: Extras.on("win98") ? "square" : all.corners
     readonly property int barSize: all.barSize
     readonly property string ink: all.ink
     readonly property bool edge: all.edge
@@ -46,6 +46,8 @@ Singleton {
     readonly property bool seconds: all.seconds
     readonly property bool day: all.day
     readonly property bool layout: all.layout
+    readonly property var pieces: all.pieces
+    readonly property bool built: pieces.length > 0
     readonly property string barFont: all.barFont
     readonly property string font: all.font
     readonly property string bigFont: all.bigFont
@@ -53,6 +55,9 @@ Singleton {
     readonly property bool draw: all.draw
     readonly property bool forumNotes: all.forumNotes
     readonly property bool forumWall: all.forumWall
+    readonly property string actionKey: all.actionKey
+    readonly property string actionTap: all.actionTap
+    readonly property string actionHold: all.actionHold
     readonly property bool dock: all.dock
     readonly property bool dockHide: all.dockHide
     readonly property int dockSize: all.dockSize

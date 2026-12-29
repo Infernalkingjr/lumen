@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import dates, finder, ics, later, preview, render, sorter
 from .account import PigeonError, cache_dir, credentials, log_in, write_private
+from .online import Token, proof
 
 imaplib._MAXLINE = 10_000_000
 imaplib.Commands.setdefault("MOVE", ("SELECTED",))
@@ -734,7 +735,12 @@ class Mail:
         try:
             with server:
                 signed_in = False
-                server.login(address, password)
+                if isinstance(password, Token):
+                    said = [proof(address, password)]
+                    server.ehlo_or_helo_if_needed()
+                    server.auth("XOAUTH2", lambda _=None: said.pop() if said else "")
+                else:
+                    server.login(address, password)
                 signed_in = True
                 refused = server.send_message(message)
         except smtplib.SMTPAuthenticationError:

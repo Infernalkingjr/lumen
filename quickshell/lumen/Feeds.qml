@@ -64,7 +64,7 @@ Singleton {
         return /\d/.test(s) && /\bcode\b|passcode|\botp\b|\bpin\b|one[- ]time|single[- ]use|verif|security|log[- ]?in|sign[- ]?(in|up)|authenti|confirm|2fa|two[- ]factor|인증|보안|로그인|확인|코드/i.test(s) ? "Login or security email" : s || "No subject";
     }
     Poll {
-        wid: "mail"; every: 5
+        wid: "mail"; every: 5; wanted: Prefs.pieces.includes("x.unread") && !Lumen.islandHidden
         command: ["sh", "-c", "timeout 45 pigeon mail list --json --limit 100 && echo @@@ && timeout 45 pigeon mail tags --json"]
         onGot: text => {
             try {

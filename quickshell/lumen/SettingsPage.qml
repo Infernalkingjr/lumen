@@ -39,7 +39,7 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ look: look, style: style, fonts: fonts, island: island, notifs: notifs, desktop: desktop, system: system })[page.group] ?? look
+                sourceComponent: ({ look: look, style: style, fonts: fonts, island: island, notifs: notifs, desktop: desktop, system: system, action: action, extras: extras, weird: weird })[page.group] ?? look
             }
         }
     }
@@ -93,6 +93,9 @@ Item {
         }
     }
     Component { id: fonts; FontPicker {} }
+    Component { id: action; ActionPage {} }
+    Component { id: extras; ExtrasPage {} }
+    Component { id: weird; ExtrasPage { weird: true } }
     Component {
         id: island
         ColumnLayout {
@@ -101,16 +104,22 @@ Item {
                 icon: "visibility"; title: "Show the island"; about: "Menus and shortcuts still work when it's hidden"
                 Switch { on: !Lumen.islandHidden; onToggled: Lumen.islandHidden = !Lumen.islandHidden }
             }
+            SetRow {
+                icon: "dashboard_customize"; title: "Build your own bar"; where: "pieces drag order"
+                about: Prefs.built ? "A style from Style replaces it. Save it in a scene to keep it" : "Pick what's on the island, and where"
+                PillButton { visible: Prefs.built; text: "Back to normal"; icon: "undo"; onClicked: Prefs.set("pieces", []) }
+                below: Loader { active: Lumen.settingsFind === ""; visible: active; Layout.fillWidth: true; sourceComponent: BarBuilder {} }
+            }
             SetChoice { key: "clock12"; icon: "schedule"; title: "Clock"; options: [{ v: false, name: "24 hours" }, { v: true, name: "12 hours" }] }
             SetToggle { key: "seconds"; icon: "timer"; title: "Seconds" }
-            SetToggle { key: "day"; icon: "today"; title: "Day of the week" }
-            SetToggle { key: "date"; icon: "calendar_today"; title: "Date"; about: "Always, not only when you point at the island" }
-            SetToggle { key: "workspaces"; icon: "more_horiz"; title: "Workspaces" }
-            SetToggle { key: "layout"; icon: "keyboard"; title: "Keyboard language" }
-            SetToggle { key: "music"; icon: "music_note"; title: "Music"; about: "The cover and the moving bars while something plays" }
-            SetToggle { key: "network"; icon: "wifi"; title: "Network" }
-            SetToggle { key: "battery"; icon: "battery_full"; title: "Battery"; when: Sys.hasBattery }
-            SetToggle { key: "percent"; icon: "percent"; title: "Battery percentage"; about: "Always, not only when it's low"; when: Sys.hasBattery && Prefs.battery }
+            SetToggle { key: "day"; icon: "today"; title: "Day of the week"; when: !Prefs.built }
+            SetToggle { key: "date"; icon: "calendar_today"; title: "Date"; about: "Always, not only when you point at the island"; when: !Prefs.built }
+            SetToggle { key: "workspaces"; icon: "more_horiz"; title: "Workspaces"; when: !Prefs.built }
+            SetToggle { key: "layout"; icon: "keyboard"; title: "Keyboard language"; when: !Prefs.built }
+            SetToggle { key: "music"; icon: "music_note"; title: "Music"; about: "The cover and the moving bars while something plays"; when: !Prefs.built }
+            SetToggle { key: "network"; icon: "wifi"; title: "Network"; when: !Prefs.built }
+            SetToggle { key: "battery"; icon: "battery_full"; title: "Battery"; when: Sys.hasBattery && !Prefs.built }
+            SetToggle { key: "percent"; icon: "percent"; title: "Battery percentage"; about: "Always, not only when it's low"; when: Sys.hasBattery && Prefs.battery && !Prefs.built }
             Item { visible: Lumen.settingsFind !== ""; implicitHeight: 1 }     // an empty layout keeps its old height
         }
     }
@@ -129,6 +138,7 @@ Item {
             spacing: 8
             SetRow { icon: "widgets"; title: "Widgets"; Switch { on: Desktop.on; onToggled: Desktop.toggleAll() } }
             SetRow { icon: "dashboard_customize"; title: "Which widgets, and how they look"; PillButton { text: "Change"; onClicked: page.goTo("widgets") } }
+            SetRow { when: Lumen.settingsFind === ""; icon: "touch_app"; title: "Action button"; about: Action.key ? Action.keyName : "One key that does what you pick"; PillButton { text: Action.key ? "Change" : "Set up"; onClicked: Lumen.openSettings("action") } }
             SetToggle { key: "switcher"; icon: "select_window"; title: "Alt+Tab with pictures"; about: "Your windows, last used first. Type to search them" }
             SetToggle { key: "draw"; icon: "draw"; title: "Draw on screenshots"; about: "The Print key opens Lumen's own, with arrows, boxes, blur and text"; where: "screenshot print" }
             SetToggle { key: "dock"; icon: "dock_to_bottom"; title: "Dock"; about: "Pinned and open apps at the bottom. Right-click one to pin it" }

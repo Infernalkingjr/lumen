@@ -2,6 +2,8 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import "extras/Wear.js" as Wear
 
 // Colours come from ~/.config/lumen/current-theme.json, written by `lumen theme set`.
 // Every colour animates, so switching themes fades instead of snapping.
@@ -27,7 +29,7 @@ Singleton {
     property color magenta: "#bb9af7"
     property color cyan: "#7dcfff"
 
-    readonly property string font: Fonts.use(Prefs.font)
+    readonly property string font: win98 ? "Liberation Sans" : Fonts.use(Prefs.font)
     readonly property string bar: Fonts.use(Prefs.barFont)                // the closed island
     readonly property string big: Prefs.bigFont === "Inter" ? "Inter Display" : Fonts.use(Prefs.bigFont) // clocks and big numbers
     readonly property string mono: "JetBrainsMono Nerd Font"
@@ -45,6 +47,12 @@ Singleton {
     // how round something is, for the chosen kind of corners
     function r(n) { return Prefs.corners === "square" ? 0 : Prefs.corners === "soft" ? Math.min(n, 6 + n / 8) : n }
     readonly property color ground: Prefs.ink === "black" && dark ? "#0b0b0c" : bg   // behind everything in the island
+    // extras that change the colours, and what they change them for. Empty while they're all off
+    readonly property bool win98: Extras.on("win98")
+    readonly property var outfit: ({ win98: win98, blind: Extras.on("colourblind") ? Extras.opt("colourblind", "kind") : "", contrast: Extras.on("contrast"),
+                                     space: Extras.on("spaceaccent") ? Math.max(1, Hyprland.focusedWorkspace?.id ?? 1) : 0 })
+    readonly property string outfitName: JSON.stringify(outfit)
+    onOutfitNameChanged: if (last && !previewing) take(last)
     // the time, in the chosen way. bare: without AM or PM, for the big clocks
     function time(date, bare, seconds) {
         if (!Prefs.clock12) return Qt.formatDateTime(date, seconds ? "HH:mm:ss" : "HH:mm");
@@ -60,6 +68,7 @@ Singleton {
     property bool previewing: false
     property var last: null          // the one in the file
     function take(j) {
+        if (!previewing) j = Wear.wear(j, outfit);
         const c = Object.assign({}, j, { accentFg: j.onAccent });
         for (const k of keys) if (c[k] !== undefined) t[k] = c[k];
         dark = c.dark ?? true;

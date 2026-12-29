@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import "Remind.js" as Remind
 import "LauncherRules.js" as Rules
+import "ActionRules.js" as Actions
 import "FocusRules.js" as FocusRules
 
 // App launcher inside the island.
@@ -15,23 +16,27 @@ import "FocusRules.js" as FocusRules
 Item {
     id: root
     implicitWidth: 560
-    implicitHeight: 74 + Math.min(list.count, 7) * 52 + (list.count > 0 ? 8 : 0) + (hint.visible ? 40 : 0)
+    implicitHeight: 74 + Math.min(list.count, 7) * 52 + (list.count > 0 ? 8 : 0) + results.filter(r => r.data.wrap).length * 22 + (hint.visible ? 40 : 0)
 
     property string query: ""
     readonly property string menu: Lumen.launcherMenu
     readonly property bool calc: !menu && query.startsWith("=")
+    readonly property bool sums: Extras.on("sums")
+    readonly property bool answers: !menu && ["convert", "citytime", "define", "findfiles"].some(id => Extras.on(id))
+    readonly property bool ends: !menu && Extras.on("endapp") && /^(end|kill|quit)( |$)/i.test(query)
     readonly property bool clip: !menu && query.startsWith(";")
     readonly property bool emoji: !menu && query.startsWith(":")
     onEmojiChanged: if (emoji) Clips.loadEmojis()
     readonly property string calcResult: {
         if (!calc) return "";
-        const expr = query.slice(1).replace(/\^/g, "**").replace(/,/g, ".");
+        const expr = (sums ? query.slice(1).replace(/\bans\b/g, "(" + (Answers.sums[0]?.a ?? "0") + ")") : query.slice(1)).replace(/\^/g, "**").replace(/,/g, ".");
         if (!/^[0-9+\-*/().%\s*]*$/.test(expr) || expr.trim() === "") return "";
         try { const v = Function("'use strict'; return (" + expr + ")")(); return Number.isFinite(v) ? String(+v.toFixed(10)) : "" }
         catch (e) { return "" }
     }
 
-    Component.onCompleted: { if (!menu) Flows.load(); if (!menu || menu === "project") Projects.load() }
+    Component.onCompleted: { if (!menu) Flows.load(); if (!menu || menu === "project") Projects.load(); if (answers && Answers.files) Answers.start() }
+    Component.onDestruction: if (answers) Answers.query = ""
 
     // ---------- menus ----------
     // the panel is gone by the time the command looks at the screen
@@ -64,7 +69,7 @@ Item {
     // what Pigeon makes of the words, while they're typed
     property var read: null
     property string readOf: ""
-    onQueryChanged: if (menu === "task") reading.restart()
+    onQueryChanged: { if (menu === "task") reading.restart(); if (answers) Answers.query = query; if (ends) Answers.ending = "" }
     Timer { id: reading; interval: 180; onTriggered: if (preview.running) restart(); else if (root.query.trim()) { preview.text = root.query.trim(); preview.running = true } }
     Process {
         id: preview
@@ -139,9 +144,10 @@ Item {
         { name: "Fonts and style", comment: "How the island looks", icon: "style", run: () => Lumen.openStudio("settings/style") },
         { name: "Game mode", comment: "No blur, animations or widgets", icon: "sports_esports", run: () => { Lumen.close(); Game.toggle() } },
         { name: "Low power", comment: LowPower.on ? "On. Turn it off" : "Makes the battery last longer", icon: "energy_savings_leaf", run: () => { Lumen.close(); LowPower.toggle() } },
-        { name: "Lock", comment: "Lock the screen", icon: "lock", run: () => { Lumen.close(); Lumen.exec("hyprlock") } },
+        { name: "Lock", comment: "Lock the screen", icon: "lock", run: () => Lumen.lock() },
         { name: "Power", comment: "Sleep, restart, shut down", icon: "power_settings_new", run: () => Lumen.toggle("power") }
-    ]
+    ].concat(Actions.LIST.filter(a => a.extra && Extras.on(a.extra)).map(a => ({ name: a.name, comment: "From Extras", icon: a.icon, run: () => Action.later(a.id) }))).concat(Extras.tools.map(e => ({ name: e.name, comment: e.about, icon: e.icon, run: () => { Lumen.close(); Extras.toggle(e.id) } })))
+     .concat(Extras.acts.map(a => ({ name: a.name, comment: a.about ?? "", icon: a.icon, run: () => Extras.perform(a.extra, a.id) })))
 
     function score(e, q) {
         const n = (e.name || "").toLowerCase();
@@ -180,7 +186,8 @@ Item {
     readonly property var found: {
         if (menu) return menuResults;
         const q = query.trim().toLowerCase();
-        if (calc) return [];
+        if (calc) return sums ? Answers.sumRows(q.slice(1).trim()) : [];
+        if (ends) return endRows(q.replace(/^\S+\s*/, ""));
         if (clip) {
             const c = q.slice(1).trim();
             return Clips.items.filter(t => t.toLowerCase().includes(c))
@@ -195,7 +202,7 @@ Item {
             const c = q.slice(1);
             return commands.filter(x => x.name.toLowerCase().includes(c)).map(x => ({ kind: "cmd", data: x }));
         }
-        const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay);
+        const raw = DesktopEntries.applications.values.filter(e => !e.noDisplay), apps = AppLooks.any ? AppLooks.list(raw) : raw;
         let out, weak = [];
         if (q === "") out = apps.slice().sort((a, b) => a.name.localeCompare(b.name));
         else {
@@ -214,13 +221,21 @@ Item {
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
         const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));
         const focus = FocusRules.typed(q);   // "focus 40"
-        return [...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...scenes, ...wins, ...flows, ...projects, ...weak.slice(0, 50).map(app), ...cmds];
+        return [...(answers ? Answers.rows : []), ...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...scenes, ...wins, ...flows, ...projects, ...(answers ? Answers.fileRows : []), ...(Extras.on("findset") ? Answers.settingRows(q) : []), ...weak.slice(0, 50).map(app), ...cmds];
+    }
+    // "end discord": the open windows, and it asks before it does it
+    function endRows(q) {
+        return Hyprland.toplevels.values.filter(t => (t.title + " " + Hidden.name(t) + " " + Hidden.app(t)).toLowerCase().includes(q)).slice(0, 12).map(t => {
+            const sure = Answers.ending === t.address;
+            return { kind: "cmd", data: { id: t.address, name: sure ? "End " + Hidden.name(t) + "?" : Hidden.name(t), comment: sure ? "What isn't saved is gone. Enter again ends it" : t.title, icon: sure ? "warning" : "cancel",
+                run: () => { if (!sure) { Answers.ending = t.address; return } Answers.ending = ""; Lumen.close(); if (Hidden.ok(t.address)) Lumen.dispatch(`hl.dsp.window.kill({ window = "address:0x${t.address}" })`) } } };
+        });
     }
 
     function launch(r, other) {   // other: Shift is down
         if (!r || Lumen.panel !== "launcher") return;   // a second Enter while it closes does nothing
         Flows.want = null;
-        if (r.kind === "cmd") { r.data.run(); return; }
+        if (r.kind === "cmd") { r.data.run(other); return; }
         if (r.kind === "reminder") return;
         if (r.kind === "project") { Lumen.close(); Quickshell.execDetached(other ? ["xdg-open", r.data.path] : ["foot", "-D", r.data.path]); return }
         if (r.kind === "win" && Hidden.wins.some(t => t.address === r.data.address)) { Lumen.close(); Hidden.show(r.data.address); return }
@@ -262,7 +277,7 @@ Item {
                     Component.onCompleted: { text = Lumen.launcherStart; forceActiveFocus() }
                     // Search in English even if the keyboard was left on Korean. Waits a moment so the box has focus first.
                     Timer { interval: 60; running: true; onTriggered: Quickshell.execDetached(["fcitx5-remote", "-c"]) }
-                    onTextChanged: { Flows.want = null; root.query = text; list.currentIndex = 0 }
+                    onTextChanged: { Flows.want = null; root.query = text; list.currentIndex = root.calc && root.sums ? -1 : 0 }
                     Keys.onDownPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
                     Keys.onUpPressed: root.pick(Math.max(list.currentIndex - 1, Math.min(0, list.count - 1)))
                     Keys.onTabPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
@@ -275,7 +290,7 @@ Item {
                         }
                     }
                     Keys.onReturnPressed: e => {
-                        if (root.calc && root.calcResult !== "") { Quickshell.clipboardText = root.calcResult; Lumen.close() }
+                        if (root.calc && root.calcResult !== "" && !(root.sums && list.currentIndex >= 0)) { const r = root.calcResult; if (root.sums) Answers.addSum(root.query.slice(1), r); Quickshell.clipboardText = r; Lumen.close() }     // kept first: "ans" is another number after that
                         else root.launch(root.results[list.currentIndex], e.modifiers & Qt.ShiftModifier);
                     }
                     Text {
@@ -307,7 +322,7 @@ Item {
             id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !root.calc
+            visible: !root.calc || root.sums
             clip: true
             model: root.results
             spacing: 2
@@ -318,7 +333,7 @@ Item {
                 required property var modelData
                 required property int index
                 width: ListView.view.width
-                height: 50
+                height: modelData.data.wrap ? 72 : 50
                 RowLayout {
                     anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                     spacing: 12
@@ -329,7 +344,7 @@ Item {
                         IconImage {
                             anchors.fill: parent
                             visible: row.modelData.kind === "app" || row.modelData.kind === "win"
-                            source: visible ? Quickshell.iconPath(row.modelData.data.icon, "application-x-executable") : ""
+                            source: visible ? AppLooks.image(row.modelData.data.icon) : ""
                             asynchronous: true
                         }
                         Rectangle {
@@ -342,7 +357,7 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
-                        Label { text: row.modelData.data.name; font.pixelSize: Theme.px(14); Layout.fillWidth: true
+                        Label { text: row.modelData.data.name; font.pixelSize: Theme.px(row.modelData.data.wrap ? 13 : 14); Layout.fillWidth: true; wrapMode: row.modelData.data.wrap ? Text.WordWrap : Text.NoWrap; maximumLineCount: row.modelData.data.wrap ? 2 : 1
                                 font.weight: row.ListView.isCurrentItem ? Font.DemiBold : Font.Normal }
                         Label {
                             text: row.modelData.data.comment || row.modelData.data.genericName || ""
@@ -356,7 +371,8 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                     onEntered: root.hover(this, row.index)
                     onPositionChanged: root.hover(this, row.index)
-                    onClicked: root.launch(row.modelData)
+                    acceptedButtons: AppLooks.on ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+                    onClicked: e => { if (e.button === Qt.RightButton) { if (row.modelData.kind === "app") AppLooks.open(row.modelData.data.id) } else root.launch(row.modelData) }
                 }
             }
         }

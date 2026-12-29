@@ -8,9 +8,11 @@ Rectangle {
     signal typing(bool on)
     readonly property bool dragging: drag.active
     readonly property string app: wid.startsWith("app:") ? wid.slice(4) : ""
-    readonly property string look: app ? "card" : Desktop.look(wid)
+    readonly property var ex: app ? null : Extras.widgets.find(e => e.id === wid) ?? null     // an extra
+    readonly property bool bare: ex?.bare === true || (typeof ex?.bare === "string" && !Extras.opt(wid, ex.bare))     // it brings its own, or has an option for a card
+    readonly property string look: app || ex ? "card" : Desktop.look(wid)
     readonly property bool own: look !== "card"    // the look decides the size
-    readonly property bool card: look !== "bare" && !(wid === "clock" && !own)   // has a background
+    readonly property bool card: look !== "bare" && !bare && !(wid === "clock" && !own)   // has a background
     readonly property real blurRadius: radius
     signal menu(real x, real y)
 
@@ -21,6 +23,7 @@ Rectangle {
     readonly property var home: {
         if (saved.x !== undefined) return [saved.x, saved.y];
         let s = start[wid];
+        if (!s && ex) s = [Math.round((area.width - 320) / 2), 120];      // DesktopWidgets finds it a free spot
         if (!s) {   // app widgets fill the middle column, top to bottom
             const n = Desktop.all.filter(w => w.app && Desktop.isOn(w.id)).findIndex(w => w.id === wid);
             s = [Math.round((area.width - 320) / 2) + Math.floor(n / 4) * 336, 120 + (n % 4) * 200];
@@ -62,7 +65,7 @@ Rectangle {
         id: loader
         x: f.padded ? 16 : 0; y: x
         width: f.padded ? f.width - 32 : implicitWidth
-        source: f.own ? "Look" + f.look[0].toUpperCase() + f.look.slice(1) + ".qml" : f.app ? "AppWidget.qml" : ({ clock: "ClockWidget.qml", calendar: "CalendarWidget.qml", todo: "TodoWidget.qml",
+        source: f.ex ? "extras/" + f.ex.file : f.own ? "Look" + f.look[0].toUpperCase() + f.look.slice(1) + ".qml" : f.app ? "AppWidget.qml" : ({ clock: "ClockWidget.qml", calendar: "CalendarWidget.qml", todo: "TodoWidget.qml",
                                              music: "MusicWidget.qml", stats: "StatsWidget.qml", weather: "WeatherWidget.qml", month: "MonthWidget.qml" })[f.wid] ?? "LookCard.qml"
         Binding { target: loader.item; when: f.app !== "" && loader.item !== null; property: "app"; value: f.app }
         Binding { target: loader.item; when: !f.app && loader.item?.wid !== undefined; property: "wid"; value: f.wid }

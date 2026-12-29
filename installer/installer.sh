@@ -100,7 +100,7 @@ update_only() {
     [ -e "$C/hypr/lumen_rice.lua" ] && die "Lumen is here through Rice Bowl. Nothing was changed"
     [ -z "$(pacman -T "${common[@]}")" ] || exit 3
     unpack
-    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/bin/lumen-more .local/bin/lumen-ask .local/bin/lumen-forum .local/bin/lumen-settings .local/share/lumen-more .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
+    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/bin/lumen-more .local/bin/lumen-ask .local/bin/lumen-forum .local/bin/lumen-settings .local/bin/lumen-files .local/bin/lumen-sys .local/bin/lumen-lock .local/share/lumen-more .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
     old=$keep/previous; rm -rf -- "${old:?}"; mkdir -p "$old"
     for f in "${ours[@]}"; do [ -e "$HOME/$f" ] && { mkdir -p "$old/$(dirname "$f")"; cp -a "$HOME/$f" "$old/$f" || die "couldn't keep a copy of the old version"; }; done
     onto=0; [ -e "$C/hypr/lumen_omarchy.lua" ] && onto=1
@@ -155,7 +155,7 @@ if [ $undo = 1 ]; then
         [ -e "$keep/before/$f" ] && mkdir -p "$(dirname "$C/$f")" && cp -a "$keep/before/$f" "$C/$f"
     done
     drop_more
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-files,lumen-sys,lumen-lock,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     icon=$HOME/.local/share/icons/default/index.theme
     grep -qs 'written by `lumen' "$icon" && rm -f -- "$icon"
     mv "$keep" "$keep-undone-$(date +%s)"

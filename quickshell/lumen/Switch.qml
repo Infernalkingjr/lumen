@@ -12,5 +12,6 @@ Rectangle {
         color: s.on ? Theme.accentFg : Theme.subtext
         Behavior on x { NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic } }
     }
+    Loader { anchors.fill: parent; active: Theme.win98; source: active ? "extras/Bevel.qml" : ""; onLoaded: item.down = true }
     MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: s.toggled() }
 }

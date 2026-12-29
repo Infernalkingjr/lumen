@@ -18,6 +18,11 @@ Singleton {
     readonly property string sky: ready ? cap(now.sky) : ""
     readonly property bool night: { const h = clock.date.getHours(); return h < 6 || h >= 19 }
 
+    readonly property bool onBar: Prefs.pieces.includes("weather") && !Lumen.islandHidden
+    onOnBarChanged: check()
+    readonly property bool onLock: Extras.on("lockscreen") && Extras.opt("lockscreen", "weather")
+    onOnLockChanged: check()
+
     function deg(n) { return Math.round(n) + "°" }
     function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : "" }
     function icon(sky, dark) {
@@ -48,7 +53,7 @@ Singleton {
         }
     }
     function check(force) {
-        if (!town || Desktop.covered || !Desktop.on || !Desktop.isOn("weather") || proc.running) return;
+        if (!town || proc.running || !(onBar || onLock || Extras.on("skyfall") || (!Desktop.covered && Desktop.on && Desktop.isOn("weather")))) return;
         if (!force && Date.now() - checked < 29.5 * 60000) return;
         checked = Date.now(); proc.asked = town;
         proc.command = ["timeout", "40", "pigeon", "connect", "run", "weather", "forecast", "place=" + town, "days=7", "--json"];

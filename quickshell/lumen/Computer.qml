@@ -131,6 +131,16 @@ Singleton {
     Process { id: profileAsk; command: ["powerprofilesctl", "get"]; stdout: StdioCollector { onStreamFinished: root.profile = text.trim() } }
     function setProfile(p) { profile = p; Quickshell.execDetached(["powerprofilesctl", "set", p]) }
 
+    // ---------- the extra "Brightness of outside screens": ddcutil talks to them, which takes a second ----------
+    property var outside: []         // { bus, name, port, value, max }
+    readonly property string sys: Lumen.home + "/.local/bin/lumen-sys"
+    function lookOutside() { if (Extras.on("outbright") && !outAsk.running) outAsk.running = true }
+    Process { id: outAsk; command: [root.sys, "screens"]; stdout: StdioCollector { onStreamFinished: { try { root.outside = JSON.parse(text).list ?? [] } catch (e) {} } } }
+    function setOutside(bus, v) { outside = outside.map(s => s.bus === bus ? Object.assign({}, s, { value: v }) : s); outNext = Object.assign({}, outNext, { [bus]: Math.round(v * outside.find(s => s.bus === bus).max) }); if (!outSet.running) outWait.restart() }
+    property var outNext: ({})
+    Timer { id: outWait; interval: 150; onTriggered: { const b = Object.keys(root.outNext)[0]; if (b === undefined || outSet.running) return; const n = Object.assign({}, root.outNext), v = n[b]; delete n[b]; root.outNext = n; outSet.command = [root.sys, "screen", b, String(v)]; outSet.running = true } }
+    Process { id: outSet; onExited: outWait.restart() }
+
     Timer { id: keep; interval: 300; onTriggered: file.setText(JSON.stringify(root.saved, null, 2) + "\n") }
     FileView {
         id: file

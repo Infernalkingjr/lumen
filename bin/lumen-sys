@@ -1,0 +1,477 @@
+#!/usr/bin/python3
+"""lumen-sys: what Lumen's extras know about the computer. Lumen runs this, not you. Nothing here needs a password.
+  lumen-sys procs                       what's running, a line of JSON every 2 seconds
+  lumen-sys end PID START [force]       ends one of your own, if it's still the same one
+  lumen-sys net                         which app uses the internet, every 2 seconds. Only what TCP tells
+  lumen-sys qr [hotspot]                the Wi-Fi you're on as a QR code: rows of 0 and 1. The password goes nowhere else
+  lumen-sys hotspot | hotspot on NAME | hotspot off
+  lumen-sys vpn | vpn on|off UUID       the ones NetworkManager has
+  lumen-sys screens | screen BUS N      brightness of outside screens
+  lumen-sys starts | start FILE on|off  what opens by itself when you log in
+  lumen-sys services | service NAME start|stop|enable|disable       your own, from ~/.config/systemd/user
+  lumen-sys sticks | open DISK | eject DISK       USB sticks
+  lumen-sys battery                     writes down once a day what the battery holds, and tells all of it
+  lumen-sys speed                       how fast the internet is. Downloads for some seconds"""
+import configparser, glob, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.request
+
+HOME = os.path.expanduser("~")
+CFG = os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config"
+UID = os.getuid()
+HOTSPOT = "Lumen hotspot"
+# ending one of these takes the desktop or the login with it
+DESK = {"Hyprland", "Hyprland-wrapp", "start-hyprland", "systemd", "(sd-pam)", "dbus-broker", "dbus-broker-lau", "dbus-daemon", "qs", "quickshell", "hyprlock", "uwsm", "Xwayland", "pipewire", "wireplumber", "gdm-wayland-ses", "sddm-helper", "xdg-desktop-por"}
+
+
+class No(Exception):
+    pass
+
+
+def say(j):
+    print(json.dumps(j), flush=True)
+
+
+def read(p):
+    try:
+        with open(p, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def run(cmd, text=None, limit=25):
+    try:
+        return subprocess.run(cmd, input=text, stdin=None if text is not None else subprocess.DEVNULL, capture_output=True, text=True, timeout=limit, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except FileNotFoundError:
+        raise No(f"Needs {cmd[0]}, which isn't installed")
+    except (OSError, subprocess.SubprocessError):
+        raise No("That took too long")
+
+
+# ---------- what's running ----------
+def one(pid):
+    s = read(f"/proc/{pid}/stat")
+    if not s:
+        return None
+    name = s[s.index("(") + 1:s.rindex(")")]; f = s[s.rindex(")") + 2:].split()
+    return {"name": name, "ppid": int(f[1]), "flags": int(f[6]), "ticks": int(f[11]) + int(f[12]), "start": int(f[19]), "rss": int(f[21])}
+
+
+def called(pid, name):
+    """A name someone knows: what was started, not the interpreter it runs in or its 15 letters."""
+    c = [x for x in read(f"/proc/{pid}/cmdline").split("\0") if x]
+    if not c:
+        return name
+    b = os.path.basename(c[0].split(" ")[0])
+    if re.match(r"^(python|node|bash|sh|perl|ruby|java|electron)[\d.]*$", b):
+        x = next((a for a in c[1:] if a[0] != "-"), "")
+        if x and "java" not in b and len(os.path.basename(x)) < 40:
+            return os.path.basename(x)
+        return b
+    return b if b.startswith(name[:12]) and len(b) < 40 else name
+
+
+def procs():
+    hz, page, cores = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), os.cpu_count() or 1
+    last, before, names = {}, 0, {}
+    me = os.getpid(); once = "once" in sys.argv
+    while True:
+        now, out, seen = time.monotonic(), [], {}
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            pid = int(d); p = None
+            try:
+                p = one(pid); uid = os.stat("/proc/" + d).st_uid
+            except (OSError, ValueError, IndexError):
+                continue
+            if not p or p["flags"] & 0x200000 or pid == me:       # the kernel's own threads
+                continue
+            key = (pid, p["start"]); seen[key] = p["ticks"]
+            if key not in names:
+                names[key] = called(pid, p["name"])
+            cpu = 100 * (p["ticks"] - last[key]) / hz / (now - before) / cores if key in last else 0
+            out.append({"pid": pid, "start": p["start"], "name": names[key], "cpu": round(cpu, 1), "mem": p["rss"] * page, "mine": uid == UID, "desk": p["name"] in DESK})
+        names = {k: v for k, v in names.items() if k in seen}
+        if before or once:
+            out.sort(key=lambda p: -p["mem"]); say(out)
+            if once:
+                return
+        quick = not before; last, before = seen, now; time.sleep(0.5 if quick else 2)
+
+
+def end(a):
+    pid = int(a[0]); p = one(pid)
+    if not p or p["start"] != int(a[1]):
+        raise No("It's gone already")
+    if os.stat(f"/proc/{pid}").st_uid != UID or p["name"] in DESK or pid <= 1:
+        raise No("That one can't be ended from here")
+    fd = os.pidfd_open(pid)         # so it can't become another one in between
+    try:
+        if (one(pid) or {}).get("start") != int(a[1]):
+            raise No("It's gone already")
+        signal.pidfd_send_signal(fd, signal.SIGKILL if a[2:] == ["force"] else signal.SIGTERM)
+    finally:
+        os.close(fd)
+    for _ in range(30):
+        time.sleep(0.1); q = one(pid)
+        if not q or q["start"] != int(a[1]) or read(f"/proc/{pid}/stat").rsplit(")", 1)[-1].split()[:1] == ["Z"]:
+            say({"ok": True}); return
+    say({"ok": False, "error": "It didn't stop"})
+
+
+def net():
+    last, sums, before = {}, {}, 0
+
+    def all_():
+        t = [0, 0]
+        for l in read("/proc/net/dev").splitlines()[2:]:
+            n, r = l.split(":", 1); f = r.split()
+            if os.path.exists(f"/sys/class/net/{n.strip()}/device"):       # the real cards, or a VPN counts twice
+                t[0] += int(f[0]); t[1] += int(f[8])
+        return t
+    whole = all_(); first = whole; was = whole
+    while True:
+        out = run(["ss", "-tinpHO"]).stdout; now, seen, rate = time.monotonic(), {}, {}
+        for l in out.splitlines():
+            f = l.split(); u = re.search(r'users:\(\("((?:[^"\\]|\\.)*)",pid=(\d+)', l); d, s = re.search(r"bytes_received:(\d+)", l), re.search(r"bytes_acked:(\d+)", l)
+            if len(f) < 5 or re.match(r"^(127\.|\[::1\]|\[::ffff:127\.)", f[4]):
+                continue
+            who = called(int(u[2]), u[1]) if u else ""; k = (f[3], f[4], who); v = (int(d[1]) if d else 0, int(s[1]) if s else 0); seen[k] = v
+            o = last.get(k, v if not before else (0, 0))
+            g = [max(0, v[0] - o[0]), max(0, v[1] - o[1])]
+            a = sums.setdefault(who, [0, 0]); a[0] += g[0]; a[1] += g[1]; r = rate.setdefault(who, [0, 0]); r[0] += g[0]; r[1] += g[1]
+        whole = all_(); gone = now - before if before else 1
+        if before:
+            rows = [{"name": n or "Not yours", "down": rate.get(n, [0, 0])[0] / gone, "up": rate.get(n, [0, 0])[1] / gone, "all": sum(v)} for n, v in sums.items() if sum(v) or sum(rate.get(n, [0, 0]))]
+            rows.sort(key=lambda r: (-r["down"] - r["up"], -r["all"]))
+            say({"apps": rows[:40], "down": (whole[0] - was[0]) / gone, "up": (whole[1] - was[1]) / gone, "all": sum(whole) - sum(first)})
+        quick = not before; last, before, was = seen, now, whole; time.sleep(0.7 if quick else 2)
+
+
+# ---------- Wi-Fi ----------
+def nm(*a, limit=25):
+    return run(["nmcli", *a], limit=limit)
+
+
+def rows(*fields, more=()):
+    """nmcli's table. It writes a : in a name as \\:"""
+    out = []
+    for l in nm("-t", "-e", "yes", "-f", ",".join(fields), "con", "show", *more).stdout.splitlines():
+        p = [re.sub(r"\\(.)", r"\1", x) for x in re.split(r"(?<!\\):", l)]
+        if len(p) == len(fields):
+            out.append(p)
+    return out
+
+
+def qr(hotspot):
+    l = [r for r in rows("UUID", "TYPE", "NAME", "DEVICE", more=("--active",)) if r[1] == "802-11-wireless" and (r[2] == HOTSPOT) == hotspot]
+    if not l:
+        raise No("The hotspot is off" if hotspot else "You're not on Wi-Fi")
+    r = nm("-s", "-e", "no", "-g", "802-11-wireless.ssid,802-11-wireless-security.key-mgmt,802-11-wireless-security.psk", "con", "show", l[0][0])
+    p = (r.stdout.split("\n") + ["", "", ""])[:3]; ssid, kind, word = p
+    if kind and kind not in ("wpa-psk", "sae", "none", "owe"):
+        raise No("This one has a name and a password for each person, and that can't go in a code")
+    if r.returncode or not ssid or (kind in ("wpa-psk", "sae") and not word):
+        raise No("The computer won't tell the password")
+    safe = lambda s: re.sub(r'([\\;,":])', r"\\\1", s)
+    text = f"WIFI:T:{'WPA' if word else 'nopass'};S:{safe(ssid)};" + (f"P:{safe(word)};" if word else "") + ";"
+    out = run(["qrencode", "-t", "ASCII", "-m", "0", "-l", "M", "-o", "-"], text)        # through a pipe: a command's words can be seen by others
+    lines = [l for l in out.stdout.split("\n") if l.strip()]
+    if out.returncode or not lines:
+        raise No("That didn't work")
+    n = len(lines); say({"name": ssid, "rows": ["".join("1" if l.ljust(2 * n)[2 * i] == "#" else "0" for i in range(n)) for l in lines]})
+
+
+def hotspot(a):
+    if a[:1] == ["on"]:
+        name = a[1] if len(a) > 1 else "Lumen"
+        if not name.strip() or len(name.encode()) > 32 or name[0] == "-":
+            raise No("That name doesn't work")
+        # no password here: NetworkManager makes one up and keeps it
+        r = nm("-w", "20", "dev", "wifi", "hotspot", "con-name", HOTSPOT, "ssid", name)
+        if r.returncode:
+            raise No("This Wi-Fi card can't do it" if re.search(r"not support|AP mode|No Wi-Fi device", r.stdout + r.stderr, re.I) else "The hotspot didn't start")
+    elif a[:1] == ["off"]:
+        nm("con", "down", "id", HOTSPOT)
+    say({"on": any(r[0] == HOTSPOT for r in rows("NAME", more=("--active",)))})
+
+
+def vpn(a):
+    if a:
+        if a[0] not in ("on", "off") or not re.fullmatch(r"[0-9a-f-]{36}", a[1]):
+            raise No("Not one of yours")
+        r = nm("-w", "25", "con", "up" if a[0] == "on" else "down", "uuid", a[1], limit=30)
+        if r.returncode:
+            raise No("It needs a password that isn't saved. Connect it once with nmtui" if "ecrets" in r.stderr else "It didn't connect" if a[0] == "on" else "It didn't stop")
+    say({"list": sorted(({"id": i, "name": n, "on": on == "yes"} for i, t, on, n in rows("UUID", "TYPE", "ACTIVE", "NAME") if t in ("vpn", "wireguard")), key=lambda v: v["name"].lower())})
+
+
+# ---------- outside screens ----------
+def screens():
+    out, r = [], run(["ddcutil", "detect", "--brief"], limit=40)
+    for b in re.split(r"\n\s*\n", r.stdout):
+        bus, mon, con = re.search(r"/dev/i2c-(\d+)", b), re.search(r"Monitor:\s*(.*)", b), re.search(r"DRM[ _]connector:\s*card\d+-(\S+)", b)
+        if not b.lstrip().startswith("Display") or not bus:
+            continue
+        v = re.search(r"VCP 10 C (\d+) (\d+)", run(["ddcutil", "getvcp", "10", "--brief", "--bus", bus[1]], limit=15).stdout)
+        if v and int(v[2]):
+            out.append({"bus": int(bus[1]), "name": (mon[1].split(":") + ["", ""])[1].strip() or "Screen" if mon else "Screen", "port": con[1] if con else "", "value": int(v[1]) / int(v[2]), "max": int(v[2])})
+    say({"list": out})
+
+
+def screen(a):
+    if not re.fullmatch(r"\d{1,3}", a[0]) or not re.fullmatch(r"\d{1,5}", a[1]):
+        raise No("Not a screen")
+    r = run(["ddcutil", "setvcp", "10", a[1], "--bus", a[0]], limit=15); say({"ok": r.returncode == 0})
+
+
+# ---------- USB sticks ----------
+def disks():
+    j = json.loads(run(["lsblk", "-J", "-b", "-o", "PATH,LABEL,SIZE,FSUSED,FSSIZE,FSTYPE,MOUNTPOINTS,TRAN,TYPE,VENDOR,MODEL"]).stdout or "{}"); out = []
+
+    def under(d):
+        return [d] + [y for x in d.get("children") or [] for y in under(x)]
+    for d in j.get("blockdevices", []):
+        if d.get("tran") != "usb" or d.get("type") != "disk" or not int(d.get("size") or 0):
+            continue
+        l = under(d); at = lambda x: [m for m in x.get("mountpoints") or [] if m]
+        if any(m in ("/", "/boot", "/home", "/usr", "/var", "[SWAP]") or m.startswith("/boot/") for x in l for m in at(x)):       # the system runs from it
+            continue
+        out.append((d, l, at))
+    return out
+
+
+def sticks():
+    out = []
+    for d, l, at in disks():
+        parts = [x for x in l if x.get("fstype") and x["fstype"] not in ("crypto_LUKS", "swap", "LVM2_member")]; on = [x for x in parts if at(x)]; n = lambda k: sum(int(x.get(k) or 0) for x in on)
+        name = next((x["label"] for x in parts if x.get("label")), "") or " ".join((d.get(k) or "").strip() for k in ("vendor", "model")).strip() or "USB stick"
+        out.append({"disk": d["path"], "name": name, "size": int(d["size"]), "used": n("fsused"), "whole": n("fssize"), "mount": at(on[0])[0] if on else "", "can": bool(parts)})
+    say({"list": out})
+
+
+def udisks(*a):
+    return run(["udisksctl", a[0], "--no-user-interaction", *a[1:]], limit=60)
+
+
+def stick(path):
+    x = next((x for x in disks() if x[0]["path"] == path), None)
+    if not x:
+        raise No("It isn't there any more")
+    return x
+
+
+def open_(a):
+    d, l, at = stick(a[0]); p = next((at(x)[0] for x in l if at(x)), "")
+    if not p:
+        x = next((x for x in l if x.get("fstype") and x["fstype"] not in ("crypto_LUKS", "swap")), None)
+        r = udisks("mount", "-b", x["path"]) if x else None; m = re.search(r" at (/.*?)\.?$", r.stdout.strip()) if r and not r.returncode else None
+        if not m:
+            raise No("It couldn't be opened here")
+        p = m[1]
+    say({"mount": p})
+
+
+def eject(a):
+    d, l, at = stick(a[0])
+    for x in reversed(l):
+        if at(x) and udisks("unmount", "-b", x["path"]).returncode:
+            raise No("Something still uses it. Close what's open from it and try again")
+        if x.get("type") == "crypt":
+            up = next((y for y in l if x in (y.get("children") or [])), None)
+            if up:
+                udisks("lock", "-b", up["path"])
+    udisks("power-off", "-b", d["path"])        # some readers can't be turned off, but nothing is written any more
+    say({"ok": True, "say": "You can take it out"})
+
+
+# ---------- what starts by itself ----------
+def dirs():
+    return [CFG + "/autostart"] + [d + "/autostart" for d in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":") if d]
+
+
+def entry(p):
+    c = configparser.RawConfigParser(strict=False, interpolation=None); c.optionxform = str
+    try:
+        c.read(p, encoding="utf-8"); return c["Desktop Entry"]
+    except (configparser.Error, KeyError, UnicodeDecodeError, OSError):
+        return None
+
+
+def starts():
+    seen, out, desk = {}, [], (os.environ.get("XDG_CURRENT_DESKTOP") or "Hyprland").split(":")
+    for d in dirs():
+        for p in sorted(glob.glob(d + "/*.desktop")):
+            n = os.path.basename(p)
+            if n in seen:
+                continue
+            seen[n] = 1; e = entry(p)
+            if e is None:
+                continue
+            under = next((x for x in (entry(o + "/" + n) for o in dirs()[1:]) if x), e) if d == dirs()[0] else e
+            only, never, off = [x for x in e.get("OnlyShowIn", "").split(";") if x], e.get("NotShowIn", "").split(";"), e.get("Hidden", "").lower() == "true"
+            if (only and not set(only) & set(desk)) or set(never) & set(desk):
+                continue
+            t = e.get("TryExec", "")
+            if t and not shutil.which(t):
+                continue
+            out.append({"file": n, "name": e.get("Name") or under.get("Name") or n[:-8], "about": e.get("Comment") or under.get("Comment") or os.path.basename((e.get("Exec") or under.get("Exec") or "").split(" ")[0]), "on": not off, "icon": e.get("Icon") or under.get("Icon") or ""})
+    say({"list": sorted(out, key=lambda s: s["name"].lower())})
+
+
+def start(a):
+    n = a[0]
+    if "/" in n or not n.endswith(".desktop") or n[0] == "." or a[1] not in ("on", "off"):
+        raise No("Not one of those")
+    mine = dirs()[0] + "/" + n; src = next((p for p in (d + "/" + n for d in dirs()) if os.path.isfile(p)), "")
+    if not src:
+        raise No("It isn't there any more")
+    try:
+        with open(src, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, ValueError):        # or what can't be read would be written back without it
+        raise No("That one can't be read")
+    out, inside, done = [], False, False; want = "Hidden=" + ("false" if a[1] == "on" else "true")
+    for l in text.splitlines():        # only that one line changes
+        head = l.strip().startswith("[")
+        if head and inside and not done:
+            out.append(want); done = True
+        if head:
+            inside = l.strip() == "[Desktop Entry]"
+        if inside and re.match(r"\s*Hidden\s*=", l):
+            if not done:
+                out.append(want); done = True
+            continue
+        out.append(l)
+    if not done:
+        out.append(want)
+    os.makedirs(dirs()[0], exist_ok=True); to = os.path.realpath(mine)
+    fd, new = tempfile.mkstemp(prefix=".lumen-", dir=os.path.dirname(to))
+    try:
+        with open(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+        os.chmod(new, 0o644); os.replace(new, to)
+    except OSError:
+        os.unlink(new); raise No("There's no writing in that folder")
+    starts()
+
+
+def own():
+    return sorted({os.path.basename(p) for p in glob.glob(CFG + "/systemd/user/*.service")})
+
+
+def services():
+    l = [n for n in own() if "@." not in n]; out = []
+    if l:
+        for b in run(["systemctl", "--user", "show", "-p", "Id,Description,ActiveState,SubState,UnitFileState,LoadState", "--", *l]).stdout.split("\n\n"):
+            v = dict(x.split("=", 1) for x in b.splitlines() if "=" in x)
+            if v.get("Id") in l and v.get("LoadState") != "masked":
+                out.append({"id": v["Id"], "name": v.get("Description") or v["Id"], "on": v.get("ActiveState") in ("active", "activating"), "bad": v.get("ActiveState") == "failed", "login": v.get("UnitFileState", "").startswith("enabled"), "can": v.get("UnitFileState") in ("enabled", "disabled")})
+    say({"list": sorted(out, key=lambda s: s["name"].lower())})
+
+
+def service(a):
+    if a[0] not in own() or a[1] not in ("start", "stop", "enable", "disable"):
+        raise No("Not one of yours")
+    r = run(["systemctl", "--user", a[1], "--", a[0]], limit=30)
+    if r.returncode:
+        raise No("It didn't start" if a[1] == "start" else "That didn't work")
+    services()
+
+
+# ---------- the battery ----------
+def battery():
+    path, now = CFG + "/lumen/battery-health.json", None
+    root = os.environ.get("LUMEN_POWER") or "/sys/class/power_supply"
+    for d in sorted(glob.glob(root + "/*")):
+        g = lambda n: int((read(d + "/" + n).strip() or "0").lstrip("+"))
+        if read(d + "/type").strip() != "Battery" or read(d + "/scope").strip() == "Device":
+            continue
+        for k in ("energy", "charge"):
+            try:
+                full, new = g(k + "_full"), g(k + "_full_design")
+            except ValueError:
+                continue
+            if full > 0 and new > 0:
+                now = {"day": time.strftime("%Y-%m-%d"), "health": round(100 * full / new, 1), "cycles": max(0, g("cycle_count"))}; break
+        if now:
+            break
+    try:
+        with open(path) as f:
+            l = [x for x in json.load(f) if re.fullmatch(r"\d{4}-\d\d-\d\d", x["day"]) and 0 < float(x["health"]) < 200]
+    except (OSError, ValueError, KeyError, TypeError):
+        l = []
+    if now and (not l or l[-1]["day"] < now["day"]):
+        l = (l + [now])[-1200:]; os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".new", "w") as f:
+            json.dump(l, f)
+        os.replace(path + ".new", path)
+    say({"now": now, "days": l})
+
+
+# ---------- how fast ----------
+def speed():
+    base = os.environ.get("LUMEN_SPEED_URL") or "https://speed.cloudflare.com"; got = [0]; stop = threading.Event(); bad = []
+    ask = lambda u, d=None: urllib.request.urlopen(urllib.request.Request(base + u, data=d, headers={"User-Agent": "Lumen"}), timeout=8)
+
+    def down():
+        try:
+            while not stop.is_set():
+                with ask("/__down?bytes=25000000") as r:
+                    while not stop.is_set() and (b := r.read(65536)):
+                        got[0] += len(b)
+        except OSError as e:
+            bad.append(e)
+
+    def up():
+        try:
+            while not stop.is_set():
+                with ask("/__up", bytes(1000000)) as r:
+                    r.read()
+                got[0] += 1000000
+        except OSError as e:
+            bad.append(e)
+
+    try:
+        waits = []
+        for _ in range(4):
+            t = time.monotonic(); ask("/__down?bytes=0").read(); waits.append(time.monotonic() - t)
+        # each one opens a connection, which is about three trips there and back
+        say({"wait": round(min(waits) * 1000 / (3 if base.startswith("https") else 2))})
+    except OSError:
+        raise No("There's no internet, or the test's server doesn't answer")
+    for what, job, long in (("down", down, float(os.environ.get("LUMEN_SPEED_TIME", 7))), ("up", up, float(os.environ.get("LUMEN_SPEED_TIME", 7)) * 0.8)):
+        got[0] = 0; stop.clear(); bad.clear(); t = [threading.Thread(target=job, daemon=True) for _ in range(4)]; begin = time.monotonic(); marks = [(begin, 0)]
+        for x in t:
+            x.start()
+        while time.monotonic() - begin < long and got[0] < 400e6 and len(bad) < 4:
+            time.sleep(0.25); marks.append((time.monotonic(), got[0])); a = next((m for m in marks if m[0] > marks[-1][0] - 2), marks[0])
+            if marks[-1][0] > a[0]:
+                say({what: (marks[-1][1] - a[1]) * 8 / (marks[-1][0] - a[0]), "at": min(1, (time.monotonic() - begin) / long)})
+        stop.set()
+        if not got[0]:
+            raise No("The test's server stopped answering")
+        # without the first second, where it still gets going
+        a = next((m for m in marks if m[0] > begin + 1), marks[0]); a = a if marks[-1][0] - a[0] > 0.5 else marks[0]
+        say({what: (marks[-1][1] - a[1]) * 8 / (marks[-1][0] - a[0]), "done": True})
+
+
+def main():
+    a = sys.argv[1:]; what, rest = (a[0], a[1:]) if a else ("", [])
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    do = {"procs": procs, "net": net, "screens": screens, "starts": starts, "services": services, "sticks": sticks, "battery": battery, "speed": speed}
+    more = {"open": open_, "eject": eject, "end": end, "hotspot": hotspot, "vpn": vpn, "screen": screen, "start": start, "service": service, "qr": lambda r: qr(r == ["hotspot"])}
+    try:
+        if what in do: do[what]()
+        elif what in more: more[what](rest)
+        else: sys.exit(__doc__)
+    except No as e:
+        say({"error": str(e)}); sys.exit(1)
+    except (OSError, ValueError, IndexError, KeyError, TypeError) as e:
+        print(repr(e), file=sys.stderr); say({"error": "That didn't work"}); sys.exit(1)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

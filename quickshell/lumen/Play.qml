@@ -20,5 +20,6 @@ Singleton {
     function toggle() { player?.togglePlaying() }
     function next() { player?.next() }
     function previous() { player?.previous() }
-    Timer { interval: 1000; repeat: true; running: !Desktop.covered && Desktop.on && Desktop.isOn("music") && w.playing; triggeredOnStart: true; onTriggered: w.player.positionChanged() }
+    readonly property bool watched: ["music", "recordplayer", "cassette"].some(id => Desktop.isOn(id))
+    Timer { interval: 1000; repeat: true; running: !Desktop.covered && Desktop.on && w.watched && w.playing; triggeredOnStart: true; onTriggered: w.player.positionChanged() }
 }

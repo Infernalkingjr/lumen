@@ -1,0 +1,626 @@
+#!/usr/bin/python3
+"""lumen-files: what Lumen's extras do with files. Lumen runs this, not you. A file that's there is never changed or
+written over: what's made gets a name of its own next to it, "name (2)" when that's taken.
+  lumen-files zip FILE...                 put them in one zip
+  lumen-files unzip FILE...               each in a folder of its own, nothing ever outside of it
+  lumen-files small PICTURE...            pictures for sending, 1920 at most
+  lumen-files gif VIDEO [FROM TO]         the first 30 seconds at most
+  lumen-files trim VIDEO FROM TO          only that part, in seconds
+  lumen-files fit VIDEO MB [FROM TO]      small enough for that many megabytes
+  lumen-files join PDF PDF...             one PDF
+  lumen-files frame PICTURE COLOUR COLOUR PADDING TO    a background around a screenshot, as the new file TO
+  lumen-files info VIDEO                  how long it is and how big
+  lumen-files sort [now] | unsort | sort-off         the downloads, in folders by kind
+  lumen-files space FOLDER                what takes the space
+Answers in lines of JSON: {"at": 0 to 1} on the way, then {"made": [...], "say": "..."} or {"error": "..."}."""
+import ctypes, errno, fcntl, json, os, re, resource, shutil, signal, stat, subprocess, sys, tarfile, tempfile, threading, time, zipfile
+
+HOME = os.path.expanduser("~")
+CFG = (os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config") + "/lumen"
+PICTURES, VIDEOS, PDF = {"png", "jpg", "jpeg", "webp", "bmp", "heic", "avif", "tif", "tiff"}, {"mp4", "mkv", "webm", "mov", "m4v", "avi", "gif"}, {"pdf"}
+MOST, MOST_FILES = 50 * 10**9, 200000        # what an archive may hold at most
+
+
+class No(Exception):
+    pass
+
+
+left = []        # half-made things, gone if this stops. Only what temp() made comes in here, never a finished thing and never someone's own file
+child = None
+
+
+def say(**k):
+    print(json.dumps(k), flush=True)
+
+
+def tidy():
+    for p in left:
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def stop(*_):
+    if child:
+        try:
+            child.kill()
+        except OSError:
+            pass
+    tidy(); os._exit(1)
+
+
+def real(paths, kinds=None, folders=False):
+    out = []
+    for p in paths:
+        if not os.path.isabs(p) or "\0" in p:
+            raise No("That isn't a file here")
+        p = os.path.normpath(p)
+        if not (os.path.isfile(p) or (folders and os.path.isdir(p))):
+            raise No(f"{os.path.basename(p)} isn't there any more")
+        if kinds and ext(p) not in kinds:
+            raise No(f"{os.path.basename(p)} isn't one it can use")
+        out.append(p)
+    if not out:
+        raise No("No files")
+    return out
+
+
+def ext(p):
+    return p.rsplit(".", 1)[-1].lower() if "." in os.path.basename(p) else ""
+
+
+def stem(p):
+    n = os.path.basename(p)
+    return re.sub(r"\.(tar\.\w+|\w{1,5})$", "", n, flags=re.I) or n
+
+
+def temp(folder, end="", dir=False):
+    try:
+        p = tempfile.mkdtemp(prefix=".lumen-", dir=folder) if dir else tempfile.mkstemp(prefix=".lumen-", suffix=end, dir=folder)
+    except OSError:
+        raise No("There's no writing in that folder")
+    if not dir:
+        os.close(p[0]); os.chmod(p[1], 0o644); p = p[1]
+    left.append(p)
+    return p
+
+
+def rename(a, b):
+    """A new name on the same disk, and never over something that's there: the kernel sees to it, in one go. OSError if it can't."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 1):        # AT_FDCWD, RENAME_NOREPLACE
+        e = ctypes.get_errno(); raise OSError(e, os.strerror(e), b)
+
+
+def names(folder, name, end=""):
+    for i in range(1, 1000):
+        yield os.path.join(folder, name + (f" ({i})" if i > 1 else "") + end)
+
+
+def settle(tmp, folder, name, end=""):
+    """Gives something temp() made its real name, a free one. From then on it's theirs."""
+    for to in names(folder, name, end):
+        try:
+            rename(tmp, to)
+        except FileExistsError:
+            continue
+        except OSError as e:
+            if e.errno not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+                raise
+            # a disk that can't do that. Both of these fail too when the name is taken
+            try:
+                if os.path.isdir(tmp):
+                    os.mkdir(to); os.rename(tmp, to)
+                else:
+                    os.link(tmp, to); os.unlink(tmp)
+            except FileExistsError:
+                continue
+            except OSError:
+                raise No("That disk can't do it")
+        if tmp in left:
+            left.remove(tmp)
+        return to
+    raise No("There are too many with that name")
+
+
+def kind(f, kinds):
+    """What a file really is, by how it begins. Its name can say anything, and the programs below would believe the content:
+    a "photo.png" that is an SVG, or a "video.mp4" that is a playlist, can make them open other files and addresses."""
+    b = f.read(1024); f.seek(0); brand = b[8:12] if b[4:8] == b"ftyp" else b""
+    k = ("png" if b.startswith(b"\x89PNG\r\n\x1a\n") else "jpeg" if b.startswith(b"\xff\xd8\xff") else "webp" if b[:4] == b"RIFF" and b[8:12] == b"WEBP" else "avi" if b[:4] == b"RIFF" and b[8:12] == b"AVI "
+         else "tiff" if b[:4] in (b"II*\0", b"MM\0*") else "bmp" if b[:2] == b"BM" and b[6:10] == b"\0" * 4 else "gif" if b[:6] in (b"GIF87a", b"GIF89a") else "matroska" if b[:4] == b"\x1a\x45\xdf\xa3"
+         else "avif" if brand in (b"avif", b"avis") else "heic" if brand in (b"heic", b"heix", b"hevc", b"mif1", b"msf1") else "mov" if brand or b[4:8] in (b"moov", b"mdat", b"wide", b"free", b"skip") else "pdf" if b"%PDF-" in b else "")
+    if k not in kinds:
+        raise No(f"{os.path.basename(f.name)} isn't really a {'PDF' if 'pdf' in kinds else 'video' if 'mov' in kinds else 'picture'} it can use")
+    return k
+
+
+def room(folder, want):
+    if shutil.disk_usage(folder).free < want + 200 * 10**6:
+        raise No("There isn't enough space for that")
+
+
+# ---------- archives ----------
+def zip_(paths):
+    paths = real(paths, folders=True); folder = os.path.dirname(paths[0]); todo, seen = [], set()
+    for p in paths:
+        top = os.path.basename(p); n = top; i = 2
+        while n in seen:
+            n = f"{stem(top)} ({i})" + top[len(stem(top)):]; i += 1
+        seen.add(n)
+        if os.path.isdir(p):
+            todo.append((p, n + "/"))
+            for d, dirs, files in os.walk(p):
+                for x in dirs + files:
+                    f = os.path.join(d, x)
+                    if os.path.isdir(f) and not os.path.islink(f):
+                        todo.append((f, n + "/" + os.path.relpath(f, p) + "/"))
+                    elif os.path.isfile(f) and not os.path.islink(f):        # a link could lead anywhere
+                        todo.append((f, n + "/" + os.path.relpath(f, p)))
+        else:
+            todo.append((p, n))
+    size = sum(os.path.getsize(f) for f, n in todo if n[-1] != "/") or 1; room(folder, size); done = 0; told = 0
+    tmp = temp(folder, ".zip")
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+        for f, n in todo:
+            if n[-1] == "/":
+                z.write(f, n); continue
+            with open(f, "rb") as r, z.open(zipfile.ZipInfo.from_file(f, n, strict_timestamps=False), "w", force_zip64=True) as w:
+                while b := r.read(1 << 20):
+                    w.write(b); done += len(b)
+                    if time.time() - told > 0.3:
+                        told = time.time(); say(at=min(1, done / size))
+    out = settle(tmp, folder, stem(paths[0]) if len(paths) == 1 and os.path.isfile(paths[0]) else os.path.basename(paths[0]) if len(paths) == 1 else "Files", ".zip")
+    return [out], "Zipped"
+
+
+def inside(name):
+    n = name.replace("\\", "/")
+    return not n.startswith("/") and not re.match(r"^[A-Za-z]:", n) and ".." not in n.split("/") and "\0" not in n
+
+
+class Unpack:
+    """Writes what's in an archive into a folder temp() made. It counts what really comes out: an archive can say anything about that."""
+    def __init__(self, into):
+        self.into, self.wrote, self.made, self.next, self.dirs, self.told = into, 0, 0, 0, set(), 0
+
+    def count(self):
+        self.made += 1
+        if self.made > MOST_FILES:
+            raise No("That one is too big to unpack here")
+
+    def folder(self, parts):
+        d = self.into
+        for x in parts:
+            d = os.path.join(d, x)
+            if d not in self.dirs:
+                self.count(); os.makedirs(d, exist_ok=True); self.dirs.add(d)
+        return d
+
+    def add(self, name, r, runs):
+        parts = [x for x in name.split("/") if x not in ("", ".")]
+        if not parts:
+            return
+        d = self.folder(parts[:-1]); self.count()
+        with open(os.open(os.path.join(d, parts[-1]), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o755 if runs else 0o644), "wb") as w:
+            while b := r.read(1 << 20):
+                self.wrote += len(b)
+                if self.wrote > MOST:
+                    raise No("That one is too big to unpack here")
+                if self.wrote > self.next:        # every 32 MB: what's written is on the disk already, the reserve has to stay
+                    w.flush(); room(self.into, 32 * 10**6); self.next = self.wrote + 32 * 10**6
+                w.write(b)
+
+    def at(self, x):
+        if time.time() - self.told > 0.3:
+            self.told = time.time(); say(at=min(1, x))
+
+
+def unzip(paths):
+    ready, skipped = [], 0
+    resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))        # a list of files made to fill the memory only stops this
+    for p in real(paths):
+        folder = os.path.dirname(p); tmp = temp(folder, dir=True); u = Unpack(tmp)
+        if zipfile.is_zipfile(p):
+            with zipfile.ZipFile(p) as z:
+                l = z.infolist(); total = sum(i.file_size for i in l) or 1
+                if total > MOST or len(l) > MOST_FILES:
+                    raise No("That one is too big to unpack here")
+                room(folder, total)
+                for i in l:
+                    if i.flag_bits & 1:
+                        raise No("It has a password. Open it with your file manager")
+                    if not inside(i.filename) or stat.S_IFMT(i.external_attr >> 16) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                        skipped += 1; continue
+                    if i.is_dir():
+                        u.folder([x for x in i.filename.split("/") if x not in ("", ".")]); continue
+                    with z.open(i) as f:
+                        u.add(i.filename, f, i.external_attr >> 16 & 0o111)
+                    u.at(u.wrote / total)
+        elif tarfile.is_tarfile(p):
+            with tarfile.open(p) as t:
+                total = n = 0
+                for m in t:
+                    total += max(0, m.size); n += 1
+                    if m.issparse():        # a few bytes that turn into as many as they like
+                        raise No("It has files with holes in them. Open it with your file manager")
+                    if total > MOST or n > MOST_FILES:
+                        raise No("That one is too big to unpack here")
+                    if m.size > 10 * 10**6:
+                        room(folder, m.size)
+                    if not inside(m.name) or not (m.isreg() or m.isdir()):        # links too: they can be made to lead anywhere
+                        skipped += 1; continue
+                    if m.isdir():
+                        u.folder([x for x in m.name.split("/") if x not in ("", ".")]); continue
+                    with t.extractfile(m) as f:
+                        u.add(m.name, f, m.mode & 0o111)
+        else:
+            raise No(f"{os.path.basename(p)} isn't one it can unpack. It knows zip and tar")
+        if not os.listdir(tmp):
+            raise No("There was nothing in it")
+        os.chmod(tmp, 0o755); ready.append((tmp, folder, stem(p)))
+    # only when all of them are whole
+    out = []
+    for tmp, folder, name in ready:
+        l = os.listdir(tmp); one = os.path.join(tmp, l[0])        # a folder with only a folder in it isn't needed
+        if len(l) == 1 and os.path.isdir(one):
+            out.append(settle(one, folder, l[0])); os.rmdir(tmp); left.remove(tmp)
+        else:
+            out.append(settle(tmp, folder, name))
+    return out, "Unzipped" + (f". {skipped} {'link or path was' if skipped == 1 else 'links or paths were'} left out, they can lead out of the folder" if skipped else "")
+
+
+# ---------- pictures, videos, PDFs ----------
+def run(cmd, wrong, length=0, start=0, share=1):
+    """Runs a program, and tells how far ffmpeg is."""
+    global child
+    child = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    late = threading.Timer(120 if not length else 7200, child.kill); late.daemon = True; late.start()
+    told = 0
+    for line in child.stdout:
+        if length and line.startswith("out_time_us=") and time.time() - told > 0.3:
+            try:
+                say(at=round(min(1, start + share * int(line[12:]) / 1e6 / length), 3)); told = time.time()
+            except ValueError:
+                pass
+    code = child.wait(); child = None; late.cancel()
+    if code:
+        raise No(wrong)
+
+
+def magick(f, to, *what):
+    """ImageMagick gets the open file and gives the picture back through pipes, with the kind said: no name it could read
+    something into, and no guessing what it is. to: (kind, open file), or None for the words it prints."""
+    global child
+    k = kind(f, {"png", "jpeg", "webp", "bmp", "tiff", "heic", "avif"}); limits = ["-limit", "memory", "1GiB", "-limit", "map", "2GiB", "-limit", "disk", "4GiB", "-limit", "width", "32KP", "-limit", "height", "32KP", "-limit", "time", "60"]
+    os.lseek(f.fileno(), 0, os.SEEK_SET)        # not f.seek: that can stay inside what Python has read already, and the program starts too late
+    at = what.index("IN"); cmd = ["magick", *(["identify"] if to is None else []), *limits, *what[:at], f"{k}:-[0]", *what[at + 1:], *([f"{to[0]}:-"] if to else [])]
+    child = subprocess.Popen(cmd, stdin=f, stdout=to[1] if to else subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    try:
+        out = child.communicate(timeout=120)[0]
+    except subprocess.TimeoutExpired:
+        child.kill(); child.wait(); child = None; raise No("That took too long")
+    code = child.returncode; child = None
+    if code or (to and not os.path.getsize(to[1].name)):
+        raise No(f"{os.path.basename(f.name)} can't be read")
+    return out
+
+
+FF = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-progress", "pipe:1"]
+
+
+def video(p):
+    """How a video is given to ffmpeg: as the kind it is, and it may open nothing but files."""
+    with open(p, "rb") as f:
+        k = kind(f, {"mov", "matroska", "avi", "gif"})
+    return ["-protocol_whitelist", "file", "-f", k, "-i", "file:" + p]
+
+
+def probe(p):
+    try:
+        j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "json", *video(p)], capture_output=True, text=True, timeout=20).stdout)
+        v = next(s for s in j["streams"] if s["codec_type"] == "video")
+        return {"length": float(j["format"]["duration"]), "width": v["width"], "height": v["height"], "sound": any(s["codec_type"] == "audio" for s in j["streams"]), "size": os.path.getsize(p)}
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
+        raise No("That video can't be read")
+
+
+def span(a, i):
+    if not a:
+        return 0, i["length"]
+    try:
+        f, t = float(a[0]), float(a[1])
+    except (ValueError, IndexError):
+        raise No("That isn't a part of it")
+    t = min(t, i["length"])
+    if not (0 <= f < t) or t - f < 0.2:
+        raise No("That part is too short")
+    return f, t
+
+
+def small(paths):
+    out = []; saved = kept = 0; paths = real(paths, PICTURES)        # they get their names when all of them worked
+    for n, p in enumerate(paths):
+        folder = os.path.dirname(p)
+        room(folder, 0)
+        with open(p, "rb") as f:
+            solid = magick(f, None, "-format", "%[opaque]", "IN").strip().lower() != "false"; end = ".jpg" if solid else ".png"; tmp = temp(folder, end)
+            with open(tmp, "wb") as o:
+                magick(f, ("jpg" if solid else "png", o), "IN", "-auto-orient", "-resize", "1920x1920>", "-strip", "-quality", "82" if solid else "95")
+        if os.path.getsize(tmp) >= os.path.getsize(p) * 0.95:
+            kept += 1; os.unlink(tmp); left.remove(tmp)
+        else:
+            saved += os.path.getsize(p) - os.path.getsize(tmp); out.append((tmp, folder, stem(p) + " small", end))
+        say(at=(n + 1) / len(paths))
+    if not out:
+        raise No("Already small" if kept == 1 else "They're all small already")
+    return [settle(*o) for o in out], f"{size(saved)} smaller" + (f". {kept} {'was' if kept == 1 else 'were'} small already" if kept else "")
+
+
+def size(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{max(1, round(n / 1e3))} kB"
+
+
+def gif(a):
+    p = real(a[:1], VIDEOS)[0]; i = probe(p); f, t = span(a[1:], i); cut = t - f > 30; t = min(t, f + 30); folder = os.path.dirname(p); tmp = temp(folder, ".gif")
+    run(FF + ["-ss", str(f), "-t", str(t - f), *video(p), "-filter_complex", "[0:v]fps=12,scale='min(640,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-an", "file:" + tmp], "It couldn't be made", t - f)
+    out = settle(tmp, folder, stem(p), ".gif")
+    return [out], size(os.path.getsize(out)) + (", the first 30 seconds" if cut else "")
+
+
+def trim(a):
+    p = real(a[:1], VIDEOS)[0]; i = probe(p); f, t = span(a[1:], i); folder = os.path.dirname(p); tmp = temp(folder, ".mp4")
+    run(FF + ["-ss", str(f), *video(p), "-t", str(t - f), "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "file:" + tmp],
+        "It couldn't be cut", t - f)
+    return [settle(tmp, folder, stem(p) + " cut", ".mp4")], f"{t - f:.0f} seconds"
+
+
+def fit(a):
+    p = real(a[:1], VIDEOS)[0]
+    try:
+        mb = float(a[1])
+    except (ValueError, IndexError):
+        raise No("How big?")
+    if not 1 <= mb <= 4000:
+        raise No("How big?")
+    i = probe(p); f, t = span(a[2:], i); long = t - f; limit = mb * 1e6
+    if i["size"] <= limit and long >= i["length"] - 0.1:
+        raise No(f"It's only {size(i['size'])} already")
+    folder = os.path.dirname(p); logs = temp(folder, dir=True); want = limit * 0.95
+    for again in range(3):
+        sound = 0 if not i["sound"] else 48e3 if want * 8 / long < 500e3 else 128e3
+        rate = want * 8 / long - sound
+        if rate < 60e3:
+            raise No(f"It's too long for {mb:g} MB. Cut it first")
+        high = 360 if rate < 350e3 else 480 if rate < 900e3 else 720 if rate < 2500e3 else 1080
+        look = f"scale=-2:'min({high},trunc(ih/2)*2)',fps=fps=min(source_fps\\,{30 if rate < 2500e3 else 60})"; tmp = temp(folder, ".mp4")
+        base = ["-ss", str(f), *video(p), "-t", str(long), "-map", "0:v:0"]
+        for n in (1, 2):
+            run(FF + base + ([] if n == 1 else ["-map", "0:a?"]) + ["-vf", look, "-c:v", "libx264", "-preset", "medium", "-b:v", str(int(min(rate, 40e6))), "-pix_fmt", "yuv420p", "-pass", str(n), "-passlogfile", logs + "/x"]
+                + (["-an", "-f", "null", "-"] if n == 1 else ["-c:a", "aac", "-b:a", str(int(sound or 64e3)), "-ac", "2", "-movflags", "+faststart", "file:" + tmp]), "It couldn't be made smaller", long, 0 if n == 1 else 0.4, 0.4 if n == 1 else 0.6)
+        if os.path.getsize(tmp) <= limit:
+            break
+        want *= limit / os.path.getsize(tmp) * 0.95; os.unlink(tmp); left.remove(tmp)
+    else:
+        raise No("It didn't get small enough")
+    shutil.rmtree(logs, ignore_errors=True); left.remove(logs)
+    out = settle(tmp, folder, f"{stem(p)} {mb:g}MB", ".mp4")
+    return [out], size(os.path.getsize(out))
+
+
+def join(paths):
+    paths = real(paths, PDF)
+    if len(paths) < 2:
+        raise No("It takes two PDFs or more")
+    folder = os.path.dirname(paths[0]); tmp = temp(folder, ".pdf")
+    room(folder, sum(map(os.path.getsize, paths)))
+    for p in paths:
+        with open(p, "rb") as f:
+            kind(f, {"pdf"})
+    if shutil.which("qpdf"):
+        run(["qpdf", "--warning-exit-0", "--empty", "--pages", *paths, "--", tmp], "One of them can't be read, or has a password")
+    elif shutil.which("pdfunite"):
+        run(["pdfunite", *paths, tmp], "One of them can't be read, or has a password")
+    else:
+        raise No("Needs qpdf, which isn't installed")
+    return [settle(tmp, folder, stem(paths[0]) + " joined", ".pdf")], f"{len(paths)} in one, in the order they were dropped"
+
+
+def frame(a):
+    p = real(a[:1], {"png"})[0]; to = a[4]
+    if not all(re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in a[1:3]) or not re.fullmatch(r"\d{1,3}", a[3]):
+        raise No("Not a colour")
+    with open(p, "rb") as f:
+        kind(f, {"png"}); w, h = map(int, magick(f, None, "-format", "%w %h", "IN").split()); pad = round(max(24, max(w, h) * int(a[3]) / 100)); r = max(6, min(18, round(min(w, h) / 40))); all_ = f"{w + 2 * pad}x{h + 2 * pad}"
+        tmp = temp(os.path.dirname(to), ".png")
+        with open(tmp, "wb") as o:
+            magick(f, ("png", o), "-size", all_, "-define", "gradient:angle=135", f"gradient:{a[1]}-{a[2]}",
+                   "(", "-size", all_, "xc:none", "-fill", "#00000073", "-draw", f"roundrectangle {pad},{pad + pad // 8} {pad + w - 1},{pad + pad // 8 + h - 1} {r},{r}", "-blur", f"0x{max(6, pad // 5)}", ")", "-compose", "over", "-composite",
+                   "(", "IN", "-alpha", "set", "(", "-size", f"{w}x{h}", "xc:none", "-fill", "white", "-draw", f"roundrectangle 0,0 {w - 1},{h - 1} {r},{r}", ")", "-compose", "DstIn", "-composite", ")", "-compose", "over", "-geometry", f"+{pad}+{pad}", "-composite", "-depth", "8")
+    return [settle(tmp, os.path.dirname(to), *os.path.splitext(os.path.basename(to)))], "Framed"
+
+
+# ---------- the downloads ----------
+KINDS = {"Pictures": PICTURES | {"gif", "svg"}, "Videos": VIDEOS - {"gif"}, "Music": {"mp3", "flac", "wav", "ogg", "opus", "m4a"}, "Archives": {"zip", "7z", "rar", "gz", "xz", "zst", "tar", "bz2", "tgz"}, "Mods": {"jar", "mrpack"},
+         "Documents": {"pdf", "doc", "docx", "odt", "txt", "md", "rtf", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub"}, "Programs": {"appimage", "deb", "rpm", "flatpakref", "exe", "msi", "dmg", "iso", "sh", "run"}}
+BUSY = {"part", "crdownload", "tmp", "download", "partial", "aria2"}
+SORTED = CFG + "/sorted.json"
+
+
+def downloads():
+    d = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True).stdout.strip() if shutil.which("xdg-user-dir") else ""
+    return d if os.path.isdir(d) and os.path.realpath(d) != os.path.realpath(HOME) else HOME + "/Downloads"
+
+
+# Everything here is someone's own file, so nothing in this part ever removes one, or puts one on the `left` list. A file is
+# only renamed, on its own disk, to a name that's free. The book is written before each move: [where it was, where it goes, its
+# number on the disk]. So after a crash the undo knows about all of them, and the number tells whether it really went.
+def book(j=None):
+    if j is None:
+        try:
+            with open(SORTED) as f:
+                j = json.load(f)
+            return {"since": float(j["since"]), "going": bool(j.get("going")), "moved": [m for m in j["moved"] if len(m) == 3 and isinstance(m[2], int) and all(isinstance(x, str) and os.path.isabs(x) for x in m[:2])]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"since": 0, "going": False, "moved": []}
+    with open(SORTED + ".new", "w") as f:
+        json.dump(j, f); f.flush(); os.fsync(f.fileno())
+    os.replace(SORTED + ".new", SORTED)
+
+
+def alone():
+    """One at a time, or two would write the same book."""
+    os.makedirs(CFG, exist_ok=True); f = open(SORTED + ".lock", "w"); fcntl.flock(f, fcntl.LOCK_EX); return f
+
+
+def written():
+    """The files some program has open to write in: they're still coming in."""
+    out = set()
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                for n in os.listdir(f"/proc/{d}/fd"):
+                    try:
+                        s = os.stat(f"/proc/{d}/fd/{n}")
+                        if stat.S_ISREG(s.st_mode):
+                            with open(f"/proc/{d}/fdinfo/{n}") as f:
+                                if int(re.search(r"flags:\s*(\d+)", f.read())[1], 8) & 3:
+                                    out.add((s.st_dev, s.st_ino))
+                    except (OSError, TypeError):
+                        pass
+            except OSError:
+                pass
+    return out
+
+
+def carry(b, p, ino, folder):
+    """Moves someone's file, and writes it in the book first. An OSError means it's still where it was."""
+    x = os.path.splitext(os.path.basename(p)); b["moved"].append([p, "", ino])
+    try:
+        for to in names(folder, *x):
+            if os.path.lexists(to):
+                continue
+            b["moved"][-1][1] = to; book(b)
+            try:
+                rename(p, to); return to
+            except FileExistsError:
+                continue
+        raise OSError(errno.EEXIST, "too many with that name")
+    except OSError:
+        b["moved"].pop(); raise
+
+
+def sort(a):
+    lock = alone(); d, b = downloads(), book(); now = a[:1] == ["now"]
+    if not b["since"]:
+        b["since"] = time.time(); book(b)         # what was there before it was turned on stays, unless someone asks
+    moved, wait, failed = [], 0, 0; there = os.listdir(d) if os.path.isdir(d) else []; busy = None
+    for n in sorted(there):
+        p = os.path.join(d, n); kind = next((k for k, v in KINDS.items() if ext(p) in v), "")
+        try:
+            if n[0] == "." or not kind or os.path.islink(p) or not os.path.isfile(p):
+                continue
+            s = os.lstat(p); at = max(s.st_mtime, s.st_ctime)
+            if not now and at < b["since"]:
+                continue
+            busy = written() if busy is None else busy
+            # still coming in (an empty one is a browser's placeholder), or only just there and maybe about to be opened
+            if not s.st_size or (s.st_dev, s.st_ino) in busy or any(o.startswith(n + ".") and ext(o) in BUSY for o in there) or time.time() - at < float(os.environ.get("LUMEN_SORT_WAIT", 10 if now else 120)):
+                wait += 1; continue
+            if not moved and not b["going"]:
+                b["moved"] = []        # undo is for the last time, and for one that was cut off
+            b["going"] = True
+            os.makedirs(os.path.join(d, kind), exist_ok=True); moved.append([p, carry(b, p, s.st_ino, os.path.join(d, kind))])
+        except OSError as e:        # another disk behind a link, a folder it can't write in: this one stays, the others go on
+            failed += 1; print(p, e, file=sys.stderr)
+    if b["going"]:
+        b["going"] = False; book(b)
+    say(moved=moved, wait=wait, failed=failed); lock.close()
+
+
+def unsort():
+    lock = alone(); b = book(); back, keep, stay = [], [], 0
+    for m in list(reversed(b["moved"])):
+        was, now, ino = m
+        try:
+            s = os.lstat(now) if now else None
+        except OSError:
+            s = None
+        # gone, changed for another, or it never went: not ours to touch
+        if not s or s.st_ino != ino or not stat.S_ISREG(s.st_mode):
+            stay += os.path.lexists(now)
+        else:
+            try:
+                for to in names(os.path.dirname(was), *os.path.splitext(os.path.basename(was))):
+                    try:
+                        rename(now, to); back.append([now, to]); break
+                    except FileExistsError:
+                        continue
+            except OSError as e:
+                keep.append(m); print(now, e, file=sys.stderr)
+        b["moved"].remove(m); b["since"] = time.time(); book({**b, "moved": keep[::-1] + b["moved"]})       # or they'd be sorted again right away
+    say(moved=back, wait=0, failed=len(keep), stay=stay); lock.close()
+
+
+# ---------- what takes the space ----------
+def space(a):
+    top = real(a[:1], folders=True)[0]; dev = os.stat(top).st_dev; seen, count, told, blocked = set(), 0, time.time(), 0
+
+    def walk(d, deep):
+        nonlocal count, told, blocked
+        total, inside_, files = 0, [], 0
+        try:
+            it = list(os.scandir(d))
+        except OSError:
+            blocked += 1; return {"n": os.path.basename(d), "s": 0, "d": 1}
+        for e in it:
+            try:
+                s = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            count += 1
+            if stat.S_ISDIR(s.st_mode):
+                if s.st_dev != dev or deep > 60:
+                    continue
+                x = walk(e.path, deep + 1); total += x["s"]; inside_.append(x)
+            elif stat.S_ISREG(s.st_mode):
+                if s.st_nlink > 1:
+                    if s.st_ino in seen:
+                        continue
+                    seen.add(s.st_ino)
+                total += s.st_blocks * 512; inside_.append({"n": e.name, "s": s.st_blocks * 512})
+        if time.time() - told > 0.4:
+            told = time.time(); say(files=count)
+        inside_.sort(key=lambda x: -x["s"])
+        keep = [x for x in inside_[:24] if x["s"] > 1e6]       # the small ones would only make it long
+        return {"n": os.path.basename(d) or d, "s": total, "d": 1, "k": keep, "r": total - sum(x["s"] for x in keep), "c": len(inside_)}
+    sys.setrecursionlimit(5000); t = walk(top, 0); use = shutil.disk_usage(top)
+    say(tree=t, path=top, blocked=blocked, free=use.free, total=use.total)
+
+
+def main():
+    a = sys.argv[1:]; what, rest = (a[0], a[1:]) if a else ("", [])
+    signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGINT, stop)
+    make = {"zip": zip_, "unzip": unzip, "small": small, "gif": gif, "trim": trim, "fit": fit, "join": join, "frame": frame}
+    try:
+        if what in make:
+            made, text = make[what](rest); say(made=made, say=text)
+        elif what == "info": say(**probe(real(rest[:1], VIDEOS)[0]))
+        elif what == "sort": sort(rest)
+        elif what == "unsort": unsort()
+        elif what == "sort-off":
+            lock = alone(); b = book(); b["since"] = 0; book(b); lock.close()
+        elif what == "space": space(rest)
+        else: sys.exit(__doc__)
+    except No as e:
+        tidy(); say(error=str(e)); sys.exit(1)
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError, RuntimeError, MemoryError, OSError, ValueError, IndexError) as e:
+        tidy(); print(e, file=sys.stderr); say(error="There isn't enough space for that" if getattr(e, "errno", 0) == 28 else "That didn't work"); sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

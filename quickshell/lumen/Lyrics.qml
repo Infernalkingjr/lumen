@@ -12,6 +12,18 @@ Singleton {
     property string note: ""
     property var kept: ({})
     readonly property bool timed: lines.length > 0 && lines[0].at >= 0
+    // the extras that show the words by themselves: over the windows, full screen, on the lock screen
+    property bool karaoke: false
+    readonly property bool follow: Play.has && (karaoke || Extras.on("floatlyrics") && Play.playing || Extras.on("lockscreen") && Extras.opt("lockscreen", "words") && Sys.locked && Play.playing)
+    property real pos: 0
+    readonly property int now: follow && timed ? at(pos) : -1
+    readonly property string line: now >= 0 ? lines[now].text : ""
+    readonly property string playing: Play.title + "\n" + Play.artist
+    onFollowChanged: if (follow) asking.restart()
+    onPlayingChanged: if (follow) asking.restart()
+    Timer { id: asking; interval: 400; onTriggered: if (root.follow) root.ask(Play.title, Play.artist, Play.timed ? Play.player.length : 0) }     // the artist comes a moment after the title
+    Timer { interval: 200; repeat: true; triggeredOnStart: true; running: root.follow && root.timed; onTriggered: root.pos = Play.player?.position ?? 0 }
+    function jump(i) { if (timed && lines[i] && Play.player?.canSeek) { Play.player.position = lines[i].at; pos = lines[i].at } }
     function parse(lrc) {
         const out = [];
         for (const l of String(lrc).split("\n")) {

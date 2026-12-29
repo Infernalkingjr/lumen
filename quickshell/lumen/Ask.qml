@@ -53,18 +53,26 @@ Singleton {
         text = text.trim().slice(0, 1000);
         if (!text || phase === "thinking" || phase === "doing" || Scenes.busy) return;
         if (/^(undo|undo (that|it)|go back|put it back)$/i.test(text)) { undo(); return }
-        asked = text; say = ""; found = [];
+        asked = text; say = ""; found = []; only = [];
         const now = Rules.simple(text, world());
         if (now) { act(now, ""); return }
         if (ai.use === "off") { fail("I didn't get that, and AI is off"); return }
         if (!aiName) { phase = "setup"; return }
         think();
     }
+    // the extra "A scene from a sentence": only what a scene can hold, whatever the AI comes up with
+    property var only: []
+    function dress(text) {
+        text = text.trim().slice(0, 400);
+        if (!text || phase === "thinking" || phase === "doing" || Scenes.busy) return;
+        asked = text; say = ""; found = []; only = ["theme", "colours", "wall", "style", "pref", "widget", "looks", "layout"];
+        if (ai.use === "off") fail("AI is off"); else if (!aiName) phase = "setup"; else think();
+    }
     function fail(text) { say = text; phase = "error" }
     function think() {
         phase = "thinking";
         thinker.stdinEnabled = true; thinker.running = true;
-        thinker.write(JSON.stringify({ q: asked, facts: Rules.facts(world()), before: last }) + "\n");
+        thinker.write(JSON.stringify({ q: only.length ? "Dress the whole desktop so it feels like this. Use only theme or colours, wallpaper, style, setting, widget, looks and layout: " + asked : asked, facts: Rules.facts(world()), before: last }) + "\n");
         thinker.stdinEnabled = false;
     }
     property var last: null          // for "a bit darker": what was asked before, and what came of it
@@ -77,7 +85,7 @@ Singleton {
             if (root.phase !== "thinking") return;
             let r = null; try { r = JSON.parse(thought.text) } catch (e) {}
             if (!r || r.error) { root.fail(r?.error ?? "That didn't work. Try again"); return }
-            const p = Rules.plan(r.do, root.world());
+            const p = Rules.plan(r.do, root.world()).filter(a => !root.only.length || root.only.includes(a.kind));
             if (!p.length) { root.fail(r.do?.length ? "That didn't match anything here. Try saying it differently" : r.say || "There's nothing I can do about that"); return }
             root.act(p, r.say);
         }
@@ -179,7 +187,7 @@ Singleton {
             case "workspace": Lumen.closeThen(`hl.dsp.focus({ workspace = "${a.ws}" })`); break;
             case "page": if (["themes", "walls", "scenes", "widgets", "discover", "apps", "settings", "keys"].includes(a.id)) { Lumen.panel = ""; Lumen.openStudio(a.id) } else if (["wifi", "bluetooth", "sound"].includes(a.id)) Lumen.openControl(a.id);
                          else if (a.id === "clipboard" || a.id === "emoji") Lumen.openLauncher(a.id === "emoji" ? ":" : ";"); else if (a.id === "capture") Lumen.openMenu("capture"); else Lumen.panel = a.id; break;
-            case "lock": Lumen.close(); Lumen.exec("pidof hyprlock || hyprlock"); break;
+            case "lock": Lumen.lock(); break;
             }
         } catch (e) { console.warn("lumen: ask:", e) }
     }

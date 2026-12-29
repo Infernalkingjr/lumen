@@ -4,6 +4,9 @@
 // Widgets are placed for a 1920x1080 screen: LayoutRules.fit moves them for others. Only ones that show nothing personal.
 const FLOAT = { original: false, attach: false };
 const all = [
+    { id: "moonrise", name: "Moonrise", about: "Snowy peaks and a gold moon", wall: "moonrise.jpg", colours: ["#15161f", "#1f202c", "#f5d58a", "#f1edf2"],
+      prefs: Object.assign({}, FLOAT, { pieces: ["workspaces", "clock", "cover", "title", "network", "battery"] }),
+      widgets: { clock: ["card", 66, 84, 330, 190], weather: ["glass", 84, 846, 268, 190], todo: ["glass", 372, 846, 268, 190], music: ["glass", 1568, 846, 268, 80] } },
     { id: "campfire", name: "Campfire", about: "Sparks over dark woods", colours: ["#120f10", "#1c1717", "#ff9445", "#f3e8df"],
       prefs: { original: false, font: "Google Sans Flex Freeze", barFont: "Google Sans Flex Freeze", bigFont: "Google Sans Flex Freeze" },
       widgets: { clock: ["bare", 60, 90, 330, 190], music: ["glass", 1592, 90, 268, 80], weather: ["glass", 1592, 190, 268, 190] } },
@@ -32,7 +35,7 @@ const all = [
 function scenes(dir) {
     return all.map(r => {
         const w = {}; for (const id in r.widgets) { const [look, x, y, a, b] = r.widgets[id]; w[id] = { on: true, look: look, x: x, y: y, size: [a, b] } }
-        const s = Rules.scene({ name: r.name, theme: r.id + "-scene", wallpaper: dir + "/" + r.id + ".live.png", cursor: r.cursor, prefs: r.prefs,
+        const s = Rules.scene({ name: r.name, theme: r.id + "-scene", wallpaper: dir + "/" + (r.wall || r.id + ".live.png"), cursor: r.cursor, prefs: r.prefs,
             colours: { bg: r.colours[0], surface: r.colours[1], accent: r.colours[2], text: r.colours[3] }, layout: { screen: [1920, 1080], widgets: w }, others: "stay" });
         return Object.assign(s, { ready: r.id, about: r.about });
     });

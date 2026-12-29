@@ -18,6 +18,14 @@ Singleton {
     property var threads: []
     property int calls: 0
     property var faces: ({})
+    // what this forum knows. An older one says nothing, and then nothing that needs it is shown
+    property var can: []
+    property var friends: []             // people who follow each other: { id, name, online, status, poke }
+    property var pokes: []
+    property var mine: ({})              // { status, until, online, poke }: what others see of you
+    property var soon: []                // days and events in your chats
+    readonly property var signs: ({ up: "thumb_up", heart: "favorite", laugh: "sentiment_very_satisfied", sad: "sentiment_dissatisfied", done: "check" })
+    function knows(what) { return on && can.includes(what) }
     readonly property int unread: on ? chats.reduce((n, c) => n + (c.kind === "all" ? 0 : c.fresh), 0) : 0
 
     // ---------- what's open: { what: "chat" | "thread", id } ----------
@@ -83,17 +91,46 @@ Singleton {
     }
     Timer { id: again; interval: 5000; onTriggered: line.running = true }
     function hear(j) {
-        if (j.off) { on = false; me = ""; chats = []; threads = []; at = null; open = null; known = null; return }
+        if (j.off) { on = false; can = []; friends = []; pokes = []; mine = {}; soon = []; me = ""; chats = []; threads = []; at = null; open = null; known = null; return }
         if (j.down !== undefined) { down = j.down; return }
         if (j.faces) { faces = j.faces; return }
         if (j.answer) { const f = waiting[j.n]; delete waiting[j.n]; if (f) f(j.answer); return }
         if (!j.feed) return;
         const first = !on; on = true; down = false;
         const before = JSON.stringify(at?.what === "chat" ? chats.find(c => c.id === at.id) : threads.find(t => t.id === at?.id));
+        can = j.feed.can ?? []; friends = j.feed.friends ?? []; pokes = j.feed.pokes ?? []; mine = j.feed.mine ?? {}; soon = j.feed.soon ?? [];
         me = j.feed.me; chats = j.feed.chats; threads = j.feed.threads; calls = j.feed.calls;
         news();
         if (first) match.restart();
         if (at && before !== JSON.stringify(at.what === "chat" ? chats.find(c => c.id === at.id) : threads.find(t => t.id === at.id))) load();
+    }
+
+    // something small, and then the open chat again
+    function act(what) { send(what, a => { if (a.error) error = a.error; else load() }) }
+    function setMine(o) { send(Object.assign({ do: "me" }, o, ...["online", "poke"].filter(k => k in o).map(k => ({ [k]: o[k] ? 1 : 0 }))), a => { if (a.error) console.warn("lumen: forum:", a.error); else mine = Object.assign({}, mine, o) }) }
+    // a card of its own in the island: { title, text, icon, image, button, run }
+    function tell(o) { const n = plainC.createObject(root, { id: "forum:" + (o.key ?? o.title), summary: o.title, appName: o.app ?? "Forum", body: o.text ?? "", image: o.image ?? "", symbol: o.icon ?? "forum", button: o.button ?? "", run: o.run ?? null }); told = [...told, n]; Notifs.pop(n); return n }
+    property var told: []
+    Component {
+        id: plainC
+        QtObject {
+            id: one
+            property string id
+            property string summary
+            property string body
+            property string image
+            property string symbol
+            property string button
+            property var run
+            property string appName: "Forum"
+            readonly property bool plain: true
+            readonly property string appIcon: ""
+            readonly property int urgency: NotificationUrgency.Normal
+            readonly property real expireTimeout: 0
+            readonly property var actions: button ? [{ text: button, invoke: () => one.open() }] : []
+            function open() { const f = one.run; one.dismiss(); if (f) f() }
+            function dismiss() { if (!root.told.includes(one)) return; root.told = root.told.filter(n => n !== one); Notifs.dismissPopup(one); one.destroy(1000) }
+        }
     }
 
     // ---------- connecting ----------
@@ -163,9 +200,18 @@ Singleton {
         }
     }
 
+    // a day has no hour: it's the same day everywhere, so it's kept as UTC
+    function dayOf(at, day) { const d = new Date(at * 1000); return day ? new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : d }
+    function left(at, day) {
+        const now = new Date(), d = dayOf(at, day), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000), m = Math.round((d - now) / 60000);
+        if (days < 0 || (!day && m < -120)) return "over";
+        if (day || days > 1) return days === 0 ? "today" : days === 1 ? "tomorrow" : "in " + days + " days";
+        const h = Math.round(m / 60);
+        return m < 1 ? "now" : m < 60 ? "in " + m + " min" : h < 24 ? "in " + h + (h === 1 ? " hour" : " hours") : "tomorrow";
+    }
     function when(t) { const d = new Date(t * 1000), today = d.toDateString() === new Date().toDateString(); return (today ? "" : Qt.formatDate(d, "d MMM") + ", ") + Theme.time(d) }
     function command(what, arg) {
-        if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down });
+        if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down, can: can, friends: friends, pokes: pokes, mine: mine, soon: soon, told: told.map(n => n.summary + ": " + n.body) });
         if (what === "chat" || what === "thread") show(what, Number(arg)); else if (what === "say") say(arg, () => {}); else if (what === "draw") say(arg, () => {}, true); else if (what === "connect") connect(); else if (what === "disconnect") disconnect();
         else if (what === "window") windowOpen = !windowOpen; else if (what === "tab") tab = arg; else return "what?";
         return "ok";

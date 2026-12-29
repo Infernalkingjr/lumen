@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell.Io
 import "ThemeRules.js" as Rules
+import "extras/palette.js" as Palette
 
 // Make a theme, or change one of your own. The whole island wears it while you do.
 ColumnLayout {
@@ -66,6 +67,39 @@ ColumnLayout {
             onClicked: { if (!root.sure) { root.sure = true; return } Lumen.removeTheme(root.theirs); root.done() }
         }
         PillButton { text: "Save"; icon: "check"; primary: true; busy: saver.running; onClicked: root.save() }
+    }
+
+    // two extras: colours that go together, and the ones in a picture
+    readonly property bool thinks: Extras.on("surprise")
+    readonly property bool looks: Extras.on("phototheme")
+    RowLayout {
+        visible: root.thinks || root.looks
+        Layout.fillWidth: true; spacing: 8
+        PillButton { visible: root.thinks; icon: "casino"; text: "Surprise me"; onClicked: root.think(Palette.idea(Math.random)) }
+        PillButton { visible: root.looks; icon: "add_photo_alternate"; text: "From a photo"; busy: picker.running || reader.running; onClicked: { root.problem = ""; picker.running = true } }
+        Item { Layout.fillWidth: true }
+        Label { text: "Dark"; color: Theme.subtext }
+        Switch { id: dark; property bool chosen: root.from?.dark !== false; on: chosen; onToggled: { chosen = !chosen; if (root.idea) root.think(root.idea) } }
+    }
+    property var idea: null          // dark or not → a theme, so that can be changed after
+    function think(f) { idea = f; t = Rules.finish(f(dark.on)) }
+    Process {
+        id: picker
+        command: ["zenity", "--file-selection", "--title=A photo to take colours from", "--file-filter=Pictures | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG"]
+        stdout: StdioCollector { id: picked }
+        onExited: code => { const p = picked.text.replace(/\n$/, ""); if (code === 0 && p.startsWith("/")) { reader.file = p; reader.running = true } }
+    }
+    // only what lumen-do calls a picture is opened, as the kind it really is, from stdin: so neither the name nor what's in it can pick what ImageMagick does
+    Process {
+        id: reader
+        property string file
+        command: ["sh", "-c", 'timeout 5 "$HOME/.local/bin/lumen-do" picture "$1" || exit 3; case $(file -bL --mime-type -- "$1") in image/jpeg) k=jpeg;; image/png) k=png;; image/webp) k=webp;; *) exit 3;; esac; timeout 15 magick -limit memory 512MiB -limit disk 512MiB "$k:-[0]" -alpha off -resize 160x160 -depth 8 -colors 28 -format %c histogram:info:- < "$1"', "sh", file]
+        stdout: StdioCollector { id: colours }
+        onExited: code => {
+            const l = Palette.histogram(colours.text);
+            if (code !== 0 || !l.length) { root.problem = "That picture can't be read"; return }
+            root.think(dark => Palette.photo(l, dark));
+        }
     }
 
     RowLayout {

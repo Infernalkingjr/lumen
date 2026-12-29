@@ -1,0 +1,57 @@
+#!/bin/bash
+# lumen-lock: locks the screen, with Lumen's own lock screen if that's on (Settings, Extras, Lock screen), or hyprlock.
+#   lumen-lock             lock it, and wait until it's open again
+#   lumen-lock now         the same, without showing the desktop once more first (it goes to sleep, or nobody's there)
+#   lumen-lock unlock      open it, from another session of yours (Ctrl+Alt+F3, SSH)
+#   lumen-lock status      on or off
+# If Lumen's own doesn't start, or dies, hyprlock takes over. The compositor keeps the screen locked in between.
+set -u; umask 077
+R=${XDG_RUNTIME_DIR:?}/lumen-lock; here=${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/lumen/lock
+mkdir -p "$R" && cd "$R" || exec hyprlock
+exec 9>>"$R/held"
+# the hyprlocks on this desktop. One on another desktop doesn't lock this one
+theirs() {
+    local p; for p in $(pgrep -u "$UID" -x hyprlock); do
+        grep -qzxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" "/proc/$p/environ" 2>/dev/null && grep -qzxF "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')}" "/proc/$p/environ" && echo "$p"
+    done
+}
+case ${1:-} in
+status) flock -n 9 && echo off || echo on; exit ;;
+unlock) flock -n 9 && { echo "It isn't locked"; exit; }; [ -e "$R/own" ] && timeout 5 qs ipc --any-display -p "$here" call lock open 2>/dev/null || { p=$(theirs); [ -z "$p" ] || kill -USR1 $p; }; exit ;;
+esac
+flock -n 9 || exit 0
+[ -z "$(theirs)" ] || exit 0
+trap 'rm -f "$R"/{own,secure,open} "$R"/shot-*.ppm' EXIT
+rm -f "$R"/{own,secure,open} "$R"/shot-*.ppm
+
+# hyprlock. 0 when it was opened there
+plain() {
+    rm -f "$R/own" "$R"/shot-*.ppm
+    # it may have to take over from one that died
+    [ ! -e "$R/secure" ] || hyprctl eval 'hl.config({ misc = { allow_session_lock_restore = true } })' >/dev/null 2>&1
+    for _ in 1 2 3; do hyprlock 9>&-; [ $? = 0 ] && return; sleep 0.5; done; return 1
+}
+own() { [ -f "$here/shell.qml" ] && command -v qs >/dev/null && command -v jq >/dev/null && jq -e '.lockscreen | .on == true and .own == true' "$HOME/.config/lumen/extras.json" >/dev/null 2>&1; }
+own || { hyprlock 9>&-; exit; }
+
+show=1; [ "${1:-}" != now ] || show=0
+pam=hyprlock; [ -f /etc/pam.d/hyprlock ] || pam=login
+calm=0; jq -e --arg s "${HYPRLAND_INSTANCE_SIGNATURE:-}" '.session == $s and (.modes | index("lowpower"))' "$XDG_RUNTIME_DIR/lumen-game.json" >/dev/null 2>&1 && calm=1
+shots=(); [ $show = 0 ] || while read -r o; do timeout 1 grim -t ppm -o "$o" "$R/shot-$o.ppm" 9>&- 2>/dev/null & shots+=($!); done < <(timeout 2 hyprctl monitors -j 2>/dev/null | jq -r '.[].name | select(test("^[A-Za-z0-9_-]+$"))')
+[ ${#shots[@]} = 0 ] || wait "${shots[@]}"
+
+# Lumen's own. 0 when it was opened there, 2 when it never locked
+mine() {
+    local q; rm -f "$R/open"; : > "$R/own"
+    QS_DISABLE_CRASH_HANDLER=1 LUMEN_LOCK_DIR=$R LUMEN_LOCK_SHOW=$show LUMEN_LOCK_PAM=$pam LUMEN_LOCK_CALM=$calm qs -p "$here" 9>&- > "$R/log" 2>&1 & q=$!
+    for _ in {1..80}; do [ -e "$R/secure" ] && break; kill -0 $q 2>/dev/null || break; sleep 0.1; done
+    [ -e "$R/secure" ] || { kill -9 $q 2>/dev/null; wait $q; return 2; }
+    sleep 1.5; rm -f "$R"/shot-*.ppm      # it has read them
+    wait $q; [ $? = 0 ] && [ -e "$R/open" ]
+}
+# whichever works. Once it's locked, never stop before it's opened: there would be nothing left to type a password into
+while :; do
+    mine && exit; show=0; plain && exit
+    [ -e "$R/secure" ] || { notify-send -a Lumen "The screen couldn't be locked" 2>/dev/null; exit 1; }
+    sleep 1
+done

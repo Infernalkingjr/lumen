@@ -75,7 +75,7 @@ bind("SUPER + CTRL + ALT + D",       "Control centre (calendar)", QS .. "control
 bind("SUPER + CTRL + O",             "Control centre (toggles)", QS .. "control")
 bind("SUPER + CTRL + H",             "Control centre (hardware)", QS .. "control")
 bind("SUPER + CTRL + I",             "Toggle stay awake (no idle lock)", QS .. "caffeine")
-bind("SUPER + CTRL + L",             "Lock", "hyprlock")
+bind("SUPER + CTRL + L",             "Lock", "~/.local/bin/lumen-lock || pidof hyprlock || hyprlock")
 bind("SUPER + CTRL + V",             "Clipboard history", QS .. "clipboard")
 bind("SUPER + CTRL + E",             "Emoji", QS .. "emoji")
 bind("SUPER + E",                    "Overview of every workspace", QS .. "overview")

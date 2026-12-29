@@ -8,13 +8,13 @@ Item {
         implicitHeight: 158
         property int sel: 0
         readonly property var actions: [
-            { icon: "lock", label: "Lock", cmd: "hyprlock" },
+            { icon: "lock", label: "Lock" },
             { icon: "bedtime", label: "Sleep", cmd: "systemctl suspend" },
             { icon: "logout", label: "Log out", cmd: "hyprctl dispatch 'hl.dsp.exit()'" },
             { icon: "restart_alt", label: "Restart", cmd: "systemctl reboot" },
             { icon: "power_settings_new", label: "Shut down", cmd: "systemctl poweroff" }
         ]
-        function go(i) { Lumen.close(); Lumen.exec(actions[i].cmd) }
+        function go(i) { if (i === 0) { Lumen.lock(); return } Lumen.close(); Lumen.exec(actions[i].cmd) }
 
         Item {
             anchors.fill: parent

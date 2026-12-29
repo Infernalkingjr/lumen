@@ -8,6 +8,7 @@ Rectangle {
     property var player: null
     readonly property real length: player?.lengthSupported ? player.length : 0
     property real at: 0
+    property bool sleepy: false      // the sleep timer's choices are open
     readonly property bool real_: length > 0 && length < 86400
     implicitHeight: in_.implicitHeight + 22
     radius: Theme.r(18); color: Theme.alpha(Theme.text, 0.06); clip: true
@@ -62,10 +63,19 @@ Rectangle {
             Layout.fillWidth: true; spacing: 4
             Label { visible: card.real_; text: card.mm(card.at) + " / " + card.mm(card.length); color: Theme.subtext; font.pixelSize: Theme.px(11); font.features: { "tnum": 1 } }
             Item { Layout.fillWidth: true }
+            PillButton { visible: Extras.on("sleeptimer") && Winddown.on; implicitHeight: 28; icon: "bedtime"; text: visible ? Winddown.left : ""; onClicked: Winddown.stop() }
+            IconButton { visible: Extras.on("sleeptimer") && !Winddown.on; icon: "bedtime"; active: card.sleepy; onClicked: card.sleepy = !card.sleepy }
             IconButton { icon: "lyrics"; active: Lyrics.shown; onClicked: { Lyrics.shown = !Lyrics.shown; card.fetchWords() } }
             IconButton { icon: "skip_previous"; onClicked: card.player.previous() }
             IconButton { icon: card.player?.isPlaying ? "pause" : "play_arrow"; active: true; onClicked: card.player.togglePlaying() }
             IconButton { icon: "skip_next"; onClicked: card.player.next() }
+        }
+        // the sleep timer
+        RowLayout {
+            visible: card.sleepy && Extras.on("sleeptimer")
+            Layout.fillWidth: true; spacing: 5
+            Label { text: "Stop after"; color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.fillWidth: true; Layout.leftMargin: 2 }
+            Repeater { model: [15, 30, 60, 0]; PillButton { required property int modelData; implicitHeight: 28; text: modelData ? modelData + "m" : "Song"; onClicked: { Winddown.start(modelData); card.sleepy = false } } }
         }
         ListView {
             id: words

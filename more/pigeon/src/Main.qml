@@ -1457,6 +1457,7 @@ ApplicationWindow {
                 visible: win.account.address !== ""
                 Layout.topMargin: 8; Layout.preferredWidth: 340
                 Text { Layout.fillWidth: true; Layout.leftMargin: 12; text: win.account.address; textFormat: Text.PlainText; color: win.soft; font.pixelSize: 13; elide: Text.ElideMiddle }
+                Btn { objectName: "anotherAccount"; quiet: true; text: qsTr("Switch"); onClicked: { settings.close(); hello.byPassword = false; hello.another = true } }
                 Btn { objectName: "signOut"; property bool sure: false; text: sure ? qsTr("Sign out and forget saved mail?") : qsTr("Sign out"); onClicked: if (sure) win.signOut(); else sure = true; onVisibleChanged: sure = false }
             }
             Btn { Layout.topMargin: 10; text: qsTr("Done"); primary: true; onClicked: settings.close() }
