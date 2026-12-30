@@ -60,6 +60,10 @@ Item {
                 required property int index
                 readonly property bool on: Switcher.at === index
                 x: (index % root.cols) * root.cell; y: Math.floor(index / root.cols) * 186; width: root.cell; height: 186
+                property bool there: false
+                Component.onCompleted: Qt.callLater(() => there = true)
+                Behavior on x { enabled: Motion.on && w.there; NumberAnimation { duration: Motion.move; easing.type: Easing.OutQuint } }
+                Behavior on y { enabled: Motion.on && w.there; NumberAnimation { duration: Motion.move; easing.type: Easing.OutQuint } }
                 Item {
                     id: box
                     x: 12; y: 12; width: parent.width - 24; height: 126

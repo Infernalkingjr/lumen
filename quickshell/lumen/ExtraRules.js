@@ -35,6 +35,16 @@ const GROUPS = [
     { id: "files", name: "Files", icon: "folder" }, { id: "system", name: "System", icon: "memory" }, { id: "school", name: "School", icon: "school" },
     { id: "calm", name: "Time and calm", icon: "self_improvement" }, { id: "smart", name: "AI", icon: "chat" }, { id: "together", name: "Friends", icon: "group" }
 ];
+// a few that go together, for one click. Only ones that work right away: no program to install, nothing that
+// records the screen or a microphone or sends anything of yours, and no two that can't be on at once
+const PACKS = [
+    { id: "everyday", name: "Everyday", icon: "bolt", about: "Small things that make notifications and screenshots nicer", has: ["codes", "snooze", "bigpics", "swipeaway", "cardopens", "oneprogress", "pinshot", "measure"] },
+    { id: "school", name: "School", icon: "school", about: "Your timetable, homework and grades, and tools for maths and chemistry", has: ["timetable", "quietclass", "homework", "packbag", "grades", "cards", "solver", "graph", "formulas", "elements"] },
+    { id: "music", name: "Music", icon: "music_note", about: "The desktop goes along with what's playing", has: ["wallbars", "beatborder", "recordplayer", "duck", "callquiet", "sleeptimer", "songhistory", "topsongs"] },
+    { id: "games", name: "Games", icon: "sports_esports", about: "Quiet while you play, your Minecraft server and worlds on the desktop", has: ["gamequiet", "servercard", "mapwall", "mouselow"] },
+    { id: "looks", name: "Looks", icon: "palette", about: "Glass, round corners and a wallpaper that goes soft", has: ["glassy", "roundscreen", "wallblur", "rollnums", "loginfade", "snap"] },
+    { id: "calm", name: "Calm", icon: "self_improvement", about: "Breaks, quiet sounds and a line about your day", has: ["lookaway", "stretch", "noise", "breathe", "onething", "backto", "dayline"] }
+];
 const KEY = /^((SUPER \+ )?(CTRL \+ )?(ALT \+ )?(SHIFT \+ )?code:\d{1,3})?$/;
 const KINDS = ["service", "piece", "widget", "wall", "tool", "core"];
 function get(id) { return LIST.find(e => e.id === id) || null }

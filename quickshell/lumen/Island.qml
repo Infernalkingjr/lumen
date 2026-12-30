@@ -384,7 +384,7 @@ Variants {
                         visible: !win.built
                         text: Theme.time(compactView.wide ? clock.date : Theme.told(clock.date), false, (Prefs.seconds && !LowPower.on))
                         font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: rolling.active ? "transparent" : Theme.text
-                        Loader { id: rolling; active: Extras.on("rollnums") && !(Prefs.seconds && !LowPower.on); sourceComponent: RollText { text: rolling.parent.text; font: rolling.parent.font } }
+                        Loader { id: rolling; active: (Motion.on || Extras.on("rollnums")) && !(Prefs.seconds && !LowPower.on); sourceComponent: RollText { text: rolling.parent.text; font: rolling.parent.font } }
                     }
                     BarText {
                         visible: !win.built && (compactView.wide || Prefs.date)

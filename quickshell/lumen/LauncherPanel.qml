@@ -172,7 +172,7 @@ Item {
         const now = late && !menu ? Rules.settle(old, found) : found;
         resultsOf = menu + " " + query; results = now;
         // the list takes in what changed now, and moves its highlight along: later it would undo what's picked below and in the box
-        if (Motion.on) list.forceLayout();
+        if (Motion.on) { glide.changed(); list.forceLayout() };
         if (!late) { if (Motion.on) list.positionViewAtBeginning(); return }
         list.highlightMoveDuration = 0;
         list.currentIndex = Extras.on("uninstall") && LaunchMore.removing ? 0 : menu && at === 0 ? Math.min(0, now.length - 1) : Rules.follow(old, at, now, menu || clip);
@@ -342,10 +342,7 @@ Item {
             model: Motion.on ? smooth : root.results
             // Smooth: rows that stay slide to their new place, new ones come in and the others go, without holding up what you type
             ScriptModel { id: smooth; objectProp: "k"; values: { if (!Motion.on) return []; const n = {}; return root.results.map(r => { const k = Rules.key(r), i = n[k] = (n[k] ?? 0) + 1; return { k: k + "\n" + i + "\n" + r.data.name + "\n" + (r.data.comment ?? ""), kind: r.kind, data: r.data } }) } }
-            add: Transition { enabled: Motion.on; ParallelAnimation { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.quick } NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Motion.quick; easing.type: Easing.OutQuint } } }
-            remove: Transition { enabled: Motion.on; NumberAnimation { property: "opacity"; to: 0; duration: 90 } }
-            displaced: Transition { enabled: Motion.on; ParallelAnimation { NumberAnimation { property: "y"; duration: Motion.move; easing.type: Easing.OutQuint } NumberAnimation { properties: "opacity,scale"; to: 1; duration: 90 } } }
-            move: displaced
+            RowGlide { id: glide; list: list }
             spacing: 2
             highlightMoveDuration: 140
             highlight: Rectangle { radius: Theme.r(14); color: Theme.alpha(Theme.accent, Motion.on ? 0 : 0.18) }

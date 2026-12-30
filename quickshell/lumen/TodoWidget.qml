@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 ColumnLayout {
     id: w
@@ -15,8 +16,12 @@ ColumnLayout {
             MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: Todo.clearDone() }
         }
     }
+    readonly property var few: Todo.rows.slice(0, 8)
+    readonly property bool smooth: Motion.on && new Set(few.map(r => r.text)).size === few.length
+    GlideAll { row: w; down: true }
+    ScriptModel { id: same; objectProp: "text"; values: w.smooth ? w.few : [] }
     Repeater {
-        model: Todo.rows.slice(0, 8)
+        model: w.smooth ? same : w.few
         RowLayout {
             id: row
             required property var modelData

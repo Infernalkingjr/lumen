@@ -44,7 +44,7 @@ Singleton {
     }
     // the song has to be the one that was shown: hum says no to another
     function play(s) { if (!doing.running) call(doing, ["Play", "is", "--", String(s.at), s.id]) }
-    function remove(s) { if (doing.running) return; next = next.filter(n => n !== s); call(doing, ["Remove", "is", "--", String(s.at), s.id]) }
+    function remove(s) { if (doing.running) return; next = next.filter(n => !(n.at === s.at && n.id === s.id)); call(doing, ["Remove", "is", "--", String(s.at), s.id]) }
     Process { id: doing; onExited: soon.restart() }
     signal hearted(var how)          // { done, liked, title, artist, calm } or null when hum doesn't know it
     function heart() { if (!liking.running) call(liking, ["Like", "s", ""]) }

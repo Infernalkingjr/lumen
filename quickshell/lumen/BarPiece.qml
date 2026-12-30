@@ -28,7 +28,7 @@ Loader {
     // an extra: over a number, and then that isn't drawn itself
     component Rolls: Loader {
         property color tone: Theme.text
-        active: Extras.on("rollnums")
+        active: (Motion.on || Extras.on("rollnums"))
         sourceComponent: RollText { text: parent.parent.text; font: parent.parent.font; color: parent.tone }
     }
     component Both: RowLayout {
@@ -46,7 +46,7 @@ Loader {
     }
 
     Component { id: spaces; Workspaces {} }
-    Component { id: clock; Words { text: Theme.time(Theme.told(piece.now), false, (Prefs.seconds && !LowPower.on)); font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: roll.active ? "transparent" : Theme.text; Rolls { id: roll; active: Extras.on("rollnums") && !(Prefs.seconds && !LowPower.on) } } }
+    Component { id: clock; Words { text: Theme.time(Theme.told(piece.now), false, (Prefs.seconds && !LowPower.on)); font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: roll.active ? "transparent" : Theme.text; Rolls { id: roll; active: (Motion.on || Extras.on("rollnums")) && !(Prefs.seconds && !LowPower.on) } } }
     Component { id: day; Words { text: Qt.formatDateTime(piece.now, "ddd"); color: Theme.subtext } }
     Component { id: date; Words { text: Qt.formatDateTime(piece.now, piece.parent && Prefs.pieces.includes("day") ? "d MMM" : "ddd d MMM"); color: Theme.subtext } }
     Component {

@@ -10,6 +10,7 @@ Singleton {
     id: root
     readonly property var list: Rules.LIST
     readonly property var groups: Rules.GROUPS
+    readonly property var packs: Rules.PACKS
     property var saved: ({})         // id → { on, and its own options }
     property bool loaded: false
     property var windows: []         // tools that are open

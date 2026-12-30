@@ -123,10 +123,10 @@ Item {
                 Label { anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter } visible: parent.count === 0; text: "Nothing found"; color: Theme.muted }
             }
             Label { visible: Forum.down; text: "The forum isn't answering"; color: Theme.red; font.pixelSize: Theme.px(11); Layout.leftMargin: 8 }
-            ListView {
+            SmoothList {
                 visible: Forum.tab === "chats" && !root.found
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 2; boundsBehavior: Flickable.StopAtBounds
-                model: Forum.chats
+                rows: Forum.chats
                 delegate: Row_ {
                     id: cr
                     required property var modelData
@@ -136,10 +136,10 @@ Item {
                     ForumFace { name: cr.modelData.name; symbol: cr.modelData.kind === "dm" ? "" : "group" }
                 }
             }
-            ListView {
+            SmoothList {
                 visible: Forum.tab === "threads" && !root.found
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 2; boundsBehavior: Flickable.StopAtBounds
-                model: Forum.threads
+                rows: Forum.threads
                 delegate: Row_ {
                     required property var modelData
                     title: modelData.title; fresh: modelData.fresh; sel: Forum.at?.what === "thread" && Forum.at.id === modelData.id
@@ -196,14 +196,14 @@ Item {
                     PillButton { visible: Forum.at !== null; icon: "open_in_browser"; onClicked: { Forum.windowOpen = false; Forum.browse(Forum.at.what === "chat" ? "/chat/" + Forum.at.id : "/t/" + Forum.at.id) } }
                     PillButton { visible: !root.inWindow; icon: "open_in_new"; onClicked: { Lumen.close(); Forum.windowOpen = true } }
                 }
-                ListView {
+                SmoothList {
                     id: flow
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4; boundsBehavior: Flickable.StopAtBounds
                     readonly property bool chat: root.now?.messages !== undefined
                     // newest first and drawn from the bottom up, so it opens at the newest one and stays there
                     // a thread is read from the top
                     verticalLayoutDirection: chat ? ListView.BottomToTop : ListView.TopToBottom
-                    model: !root.now ? [] : chat ? root.now.messages.slice().reverse() : [{ id: 0, by: root.now.by, text: root.now.text, made: root.now.made, pics: root.now.pics, reactions: root.now.reactions, card: root.now.card }, ...root.now.posts]
+                    rows: !root.now ? [] : chat ? root.now.messages.slice().reverse() : [{ id: 0, by: root.now.by, text: root.now.text, made: root.now.made, pics: root.now.pics, reactions: root.now.reactions, card: root.now.card }, ...root.now.posts]
                     C.ScrollBar.vertical: C.ScrollBar { policy: C.ScrollBar.AsNeeded }
                     footer: Item {
                         width: flow.width; height: root.now?.more ? 44 : 0; visible: height > 0
@@ -220,7 +220,7 @@ Item {
                         readonly property var got: root.rich ? modelData.reactions ?? [] : []
                         readonly property string what: flow.chat ? "message" : modelData.id ? "post" : "thread"
                         function react(kind) { Forum.act({ do: "react", what: what, id: modelData.id || Forum.at.id, kind: kind }) }
-                        readonly property bool again: flow.chat && flow.model[index + 1]?.by === modelData.by
+                        readonly property bool again: flow.chat && flow.rows[index + 1]?.by === modelData.by
                         width: flow.width; implicitHeight: bub.height + (again ? 0 : 6)
                         property string names: ""     // who, for the one the mouse is on
                         HoverHandler { id: over }

@@ -10,9 +10,10 @@ Rectangle {
     Dress { kind: "switch"; fill: s.color; on: s.on }
     Rectangle {
         visible: !Theme.hollow
-        width: 18; height: 18; radius: Theme.r(9); y: 3; x: s.on ? 21 : 3
+        width: Motion.on && press.pressed ? 22 : 18; height: 18; radius: Theme.r(9); y: 3; x: s.on ? 39 - width : 3
         color: s.on ? Theme.accentFg : Theme.subtext
-        Behavior on x { NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: Motion.on; NumberAnimation { duration: Motion.quick; easing.type: Easing.OutQuint } }
+        Behavior on x { NumberAnimation { duration: Motion.on ? Motion.pop : Theme.ms(160); easing.type: Motion.on ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.2 } }
     }
-    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: s.toggled() }
+    MouseArea { id: press; anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: s.toggled() }
 }

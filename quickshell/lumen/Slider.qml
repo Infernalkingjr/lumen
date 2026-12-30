@@ -20,7 +20,7 @@ Item {
             height: parent.height
             radius: Theme.r(height / 2)
             color: Theme.hollow === "all" ? "transparent" : Theme.accent
-            Behavior on width { enabled: !drag.pressed; NumberAnimation { duration: Theme.ms(150) } }
+            Behavior on width { enabled: !drag.pressed; NumberAnimation { duration: Motion.on ? Motion.move : Theme.ms(150); easing.type: Motion.on ? Easing.OutQuint : Easing.Linear } }
         }
     }
     Dress { kind: "slider"; value: s.value }

@@ -13,11 +13,11 @@ ColumnLayout {
     Component.onCompleted: UpNext.looks++
     Component.onDestruction: UpNext.looks--
     Label { text: UpNext.old ? "This hum doesn't tell what's next" : l.any ? "Up next" : "Nothing after this"; color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 8 }
-    ListView {
+    SmoothList {
         id: list
         visible: l.any
         Layout.fillWidth: true; implicitHeight: Math.min(contentHeight, l.tall); clip: true; boundsBehavior: Flickable.StopAtBounds; interactive: contentHeight > height
-        model: l.songs
+        rows: l.songs
         delegate: Rectangle {
             id: row
             required property var modelData

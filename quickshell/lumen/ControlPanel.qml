@@ -19,6 +19,15 @@ Item {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
             source: ({ wifi: "WifiPage.qml", bluetooth: "BluetoothPage.qml", sound: "SoundPage.qml" })[ov.page] ?? ""
             Connections { target: sub.item; function onBack() { ov.page = "" } }
+            transform: Translate { id: turn }
+        }
+        // Smooth: a page comes in from the side its arrow points to, and the start comes back from the other
+        onPageChanged: if (Motion.on) { turn.x = page ? 40 : 0; back.x = page ? 0 : -40; (page ? sub : col).opacity = 0; turning.restart() }
+        ParallelAnimation {
+            id: turning
+            NumberAnimation { target: turn; property: "x"; to: 0; duration: Motion.move; easing.type: Easing.OutQuint }
+            NumberAnimation { target: back; property: "x"; to: 0; duration: Motion.move; easing.type: Easing.OutQuint }
+            NumberAnimation { targets: [sub, col]; property: "opacity"; to: 1; duration: Motion.quick }
         }
         Component.onCompleted: { page = Lumen.controlPage; Lumen.controlPage = ""; Sys.readBrightness(); Sys.readNet() }
 
@@ -27,8 +36,10 @@ Item {
         ColumnLayout {
             id: col
             visible: ov.page === ""
+            transform: Translate { id: back }
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
             spacing: 10
+            GlideAll { row: col; down: true; pops: false }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -238,14 +249,15 @@ Item {
                 Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6
             }
             // grouped by app, newest app first; each group is a stack
-            ListView {
+            SmoothList {
                 id: notifList
+                key: "app"
                 Layout.fillWidth: true
                 visible: Notifs.history.length > 0
                 implicitHeight: Math.min(contentHeight, 260)
                 clip: true; spacing: 10
                 property var open: ({})
-                model: {
+                rows: {
                     const groups = [], byApp = {};
                     for (const n of Notifs.history.slice().reverse()) {
                         const app = n.appName || "Other";

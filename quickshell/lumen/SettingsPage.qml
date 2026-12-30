@@ -48,7 +48,9 @@ Item {
     Component {
         id: look
         ColumnLayout {
+            id: col1
             spacing: 8
+            GlideAll { row: col1; down: true; pops: false }
             SetRow { icon: "palette"; title: "Theme"; about: Theme.name; PillButton { text: "Change"; onClicked: page.goTo("themes") } }
             SetRow {
                 icon: "routine"; title: "Light and dark by time"; about: "One theme for the day, another for the night"
@@ -73,7 +75,9 @@ Item {
     Component {
         id: style
         ColumnLayout {
+            id: col2
             spacing: 8
+            GlideAll { row: col2; down: true; pops: false }
             Loader {     // not in the search: a hidden grid never stops working out its size
                 id: styles
                 active: Lumen.settingsFind === ""; visible: active
@@ -101,7 +105,9 @@ Item {
     Component {
         id: island
         ColumnLayout {
+            id: col3
             spacing: 8
+            GlideAll { row: col3; down: true; pops: false }
             SetRow {
                 icon: "visibility"; title: "Show the island"; about: "Menus and shortcuts still work when it's hidden"
                 Switch { on: !Lumen.islandHidden; onToggled: Lumen.islandHidden = !Lumen.islandHidden }
@@ -128,7 +134,9 @@ Item {
     Component {
         id: notifs
         ColumnLayout {
+            id: col4
             spacing: 8
+            GlideAll { row: col4; down: true; pops: false }
             SetRow { icon: "notifications_off"; title: "Do not disturb"; about: "They still end up in the control centre"; Switch { on: Lumen.dnd; onToggled: Lumen.dnd = !Lumen.dnd } }
             SetChoice { key: "popup"; icon: "timer"; title: "Popups stay for"; options: [3, 6, 10, 20].map(n => ({ v: n, name: n + " s" })) }
             Item { visible: Lumen.settingsFind !== ""; implicitHeight: 1 }     // an empty layout keeps its old height
@@ -137,7 +145,9 @@ Item {
     Component {
         id: desktop
         ColumnLayout {
+            id: col5
             spacing: 8
+            GlideAll { row: col5; down: true; pops: false }
             SetRow { icon: "widgets"; title: "Widgets"; Switch { on: Desktop.on; onToggled: Desktop.toggleAll() } }
             SetRow { icon: "dashboard_customize"; title: "Which widgets, and how they look"; PillButton { text: "Change"; onClicked: page.goTo("widgets") } }
             SetRow { when: Lumen.settingsFind === ""; icon: "touch_app"; title: "Action button"; about: Action.key ? Action.keyName : "One key that does what you pick"; PillButton { text: Action.key ? "Change" : "Set up"; onClicked: Lumen.openSettings("action") } }
@@ -164,7 +174,9 @@ Item {
     Component {
         id: system
         ColumnLayout {
+            id: col6
             spacing: 8
+            GlideAll { row: col6; down: true; pops: false }
             Component.onCompleted: { if (!Updates.checked) Updates.check(); Updates.askLogin(); Updates.askMore() }
             Rectangle {
                 visible: Lumen.settingsFind === ""

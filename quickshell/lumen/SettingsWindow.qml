@@ -104,6 +104,14 @@ FloatingWindow {
                     Loader {
                         id: page
                         visible: win.find === ""
+                        transform: Translate { id: rise }
+                        readonly property string which: win.at.id ?? ""
+                        onWhichChanged: if (Motion.on) { rise.y = 14; opacity = 0; rising.restart() }
+                        ParallelAnimation {
+                            id: rising
+                            NumberAnimation { target: rise; property: "y"; to: 0; duration: Motion.move; easing.type: Easing.OutQuint }
+                            NumberAnimation { target: page; property: "opacity"; to: 1; duration: Motion.quick }
+                        }
                         Layout.fillWidth: true; Layout.fillHeight: true
                         sourceComponent: win.at.tab ? tab : win.at.pc ? pc : win.at.own ? own : mine
                     }
