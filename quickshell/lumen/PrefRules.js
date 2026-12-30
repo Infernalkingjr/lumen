@@ -2,7 +2,7 @@
 .import "ActionRules.js" as Action
 .import "PieceRules.js" as Pieces
 // Every setting: what it starts as, and what it can be (true/false if there's no list).
-const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date: false, workspaces: true, music: true, network: true,
+const START = { animations: true, motion: "classic", textSize: 1, opacity: 1, clock12: false, date: false, workspaces: true, music: true, network: true,
                 battery: true, percent: false, popup: 6, low: 15, last: 5, saveAt: 0, scrollPad: "", scrollMouse: "", checkUpdates: true,
                 autoTheme: false, dayTheme: "catppuccin-latte", nightTheme: "tokyo-night", dayAt: 7, nightAt: 19,
                 // the island's look. original: everything the way it was before there were styles
@@ -18,7 +18,7 @@ const START = { animations: true, textSize: 1, opacity: 1, clock12: false, date:
                 actionKey: "", actionTap: "", actionHold: "",
                 // the dock, and hidden windows
                 dock: false, dockHide: false, dockSize: 44, dockPins: [], startHidden: [] };
-const LISTS = { textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],
+const LISTS = { motion: ["classic", "smooth"], textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],
                 scrollPad: ["", "on", "off"], scrollMouse: ["", "on", "off"],     // "": what Hyprland's config says
                 dayAt: [5, 6, 7, 8, 9], nightAt: [17, 18, 19, 20, 21, 22],
                 place: ["top", "bottom"], side: ["left", "center", "right"], corners: ["round", "soft", "square"], barSize: [26, 30, 36, 42],

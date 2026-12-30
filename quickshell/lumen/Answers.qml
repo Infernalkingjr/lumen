@@ -12,7 +12,7 @@ Singleton {
     readonly property string cache: Lumen.home + "/.cache/lumen/"
     function copy(text) { Quickshell.clipboardText = text; Lumen.close() }
     function row(name, comment, icon, run, more) { return { kind: "cmd", data: Object.assign({ name: name, comment: comment, icon: icon, run: run }, more) } }
-    readonly property var rows: [...money, ...clock, ...words]
+    readonly property var rows: [...money, ...clock, ...words, ...sumsRow]
 
     // ---------- money and units ----------
     readonly property var sum: Extras.on("convert") ? Rules.convert(query) : null
@@ -59,6 +59,9 @@ Singleton {
         const here = -now.date.getTimezoneOffset(), t = new Date(now.date.getTime() + (o - here) * 60000), days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(now.date.getFullYear(), now.date.getMonth(), now.date.getDate())) / 86400000);
         return [row(Theme.time(t) + " in " + place.name, (days > 0 ? "Tomorrow, " : days < 0 ? "Yesterday, " : "") + Rules.ahead(o, here).replace(/^T/, days ? "t" : "T") + (place.land ? ". " + place.land : ""), "public", () => copy(Theme.time(t)))];
     }
+
+    // ---------- school ----------
+    readonly property var sumsRow: { const m = /^(graph|plot|draw|solve)\s+(\S.*)$/i.exec(query.trim()), id = !m ? "" : /^solve$/i.test(m[1]) ? "solver" : "graph"; return !id || !Extras.on(id) ? [] : [row((id === "graph" ? "Graph of " : "Solve ") + m[2], id === "graph" ? "Enter draws it" : "Enter shows every step", Extras.get(id).icon, () => School.show(id, m[2]), { id: id })] }
 
     // ---------- a word ----------
     readonly property string word: { const m = Extras.on("define") && /^(?:define|meaning of)\s+([a-z][a-z' -]{0,40})$/i.exec(query.trim()); return m ? m[1].trim().toLowerCase() : "" }

@@ -21,13 +21,18 @@ Variants {
         required property var modelData
         screen: modelData
         // Super+Shift+Space hides the island; it still appears for panels and the battery warning
-        visible: !Lumen.islandHidden || Lumen.panel !== "" || Notifs.important
+        visible: (!Lumen.islandHidden && !(other === "none" && mode === "compact")) || Lumen.panel !== "" || Notifs.important || panel === "password"
 
         readonly property bool onFocused: Lumen.focusedScreen() === modelData
-        readonly property string panel: onFocused ? Lumen.panel : ""
+        // the password prompt goes before everything, and stays on its screen
+        readonly property string panel: Prompt.on ? (Prompt.screen === modelData.name ? "password" : "") : onFocused ? Lumen.panel : ""
         readonly property var player: Play.player
         readonly property bool playing: player?.isPlaying ?? false
         readonly property bool fullscreen: Hyprland.monitorFor(modelData)?.activeWorkspace?.hasFullscreen ?? false
+        // extra: another island on the other screens. `pieces` is what's on this one
+        readonly property string other: Extras.on("perscreen") && Quickshell.screens.length > 1 && !Tricks.isMain(modelData) ? Extras.opt("perscreen", "others") : ""
+        readonly property var pieces: Tricks.others[other] ?? Prefs.pieces
+        readonly property bool built: pieces.length > 0
 
         // ---------- what the island shows right now ----------
         property string osdKind: ""      // volume | brightness | action | ""
@@ -37,7 +42,7 @@ Variants {
             : osdKind !== "" ? "osd"
             : notif !== null ? "notif"
             : catching.containsDrag && !shelf.dragging ? "drop"
-            : hover.hovered || shelf.dragging ? "hover" : "compact"
+            : (hover.hovered && !grip.busy) || shelf.dragging ? "hover" : "compact"
 
         // ---------- a MacBook's camera notch ----------
         // Known by the exact size of the screen in pixels: [notch height, notch width with a little room].
@@ -45,22 +50,32 @@ Variants {
         readonly property var hyprMon: Hyprland.monitorFor(modelData)
         readonly property var notch: ({
             "3024x1964": [74, 410], "3456x2234": [74, 410], "2560x1664": [64, 366], "2880x1864": [64, 366]
-        })[Prefs.place === "bottom" ? "" : (hyprMon?.width ?? 0) + "x" + (hyprMon?.height ?? 0)] ?? null
+        })[Prefs.place === "bottom" || upright ? "" : (hyprMon?.width ?? 0) + "x" + (hyprMon?.height ?? 0)] ?? null
         // where it is, and whether it grows out of the edge or floats. Floating around a camera, it stays closer to the edge
-        readonly property bool bottom: Prefs.place === "bottom"
+        readonly property bool bottom: Prefs.place === "bottom" && !upright
         // extras: every piece a pill of its own, and a bar over the whole width. With that one, `strip` is the bar with the
         // pieces on it, and the island only grows out of it for everything else. `edge` is how far from the screen's edge it starts then
-        readonly property bool pills: Extras.on("pills")
-        readonly property bool wideBar: Extras.on("fullbar")
-        readonly property int edge: wideBar ? bar + away : 0
+        readonly property bool pills: Extras.on("pills") && !upright && !thirds
+        readonly property bool thirds: Extras.on("thirds") && !upright      // the same bar, but only what's under its left, middle and right part is drawn
+        readonly property bool wideBar: (Extras.on("fullbar") || thirds) && !upright
+        // extra: standing up at the left or right edge. `flat` is the island as if it hung from the top: the shapes are drawn like that and turned
+        readonly property bool upright: Extras.on("standing")
+        readonly property bool east: upright && Extras.opt("standing", "edge") === "right"
+        readonly property int edge: wideBar ? bar + away + (thirds && hung ? 6 : 0) : 0
         readonly property bool bodied: !(pills || wideBar) || compactView.listed || (mode !== "compact" && mode !== "hover")     // the island's own shape is there
-        readonly property bool attached: Prefs.attach && !pills
-        readonly property int away: attached ? 0 : notch ? 4 : 6      // between a floating island and the edge
+        readonly property bool hung: Prefs.attach && !pills                // the bar, and
+        readonly property bool attached: hung && !thirds                   // the island: under three small ones there's nothing for it to hang from
+        readonly property int away: hung ? 0 : notch ? 4 : 6      // between a floating island and the edge
         readonly property int notchH: notch ? Math.ceil(notch[0] / (hyprMon.scale || 1)) : 0
         readonly property int notchW: notch ? Math.ceil(notch[1] / (hyprMon.scale || 1)) : 0
         readonly property int bar: Math.max(Prefs.barSize, notchH)   // height of the closed island
         // the closed island goes around the notch, everything else starts below it
-        readonly property int inset: wideBar || mode === "compact" || mode === "hover" ? 0 : Math.max(0, notchH - away, Theme.win98 && panel !== "" ? 26 : 0)
+        readonly property int inset: wideBar || upright || mode === "compact" || mode === "hover" ? 0 : Math.max(0, notchH - away, panel === "" ? 0 : Theme.win98 ? 26 : Theme.wears.head ?? 0)
+
+        // ---------- extra: only a sliver while a window fills the screen ----------
+        readonly property bool short_: Extras.on("fullshort") && fullscreen && !Lumen.islandHidden && !upright && !wideBar
+        readonly property bool sliver: short_ && mode === "compact"
+        readonly property bool sliverClock: Extras.opt("fullshort", "what") === "clock"
 
         // ---------- extras: hidden until the pointer touches the edge ----------
         // It stays while the camera is on or an app sees the screen, if that dot is on, and while an extra shows a dot (the last 30 seconds are being kept)
@@ -72,7 +87,7 @@ Variants {
         Timer { id: tuck; interval: 600; onTriggered: win.tucked = true }
         property real slide: tucked ? bar + away + 4 : 0        // how far it's past the edge
         Behavior on slide { NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic } }
-        readonly property bool seen: compactView.visible && visible && !fullscreen && onFocused && !tucked
+        readonly property bool seen: compactView.visible && visible && (!fullscreen || short_) && onFocused && !tucked
 
         function showOsd(kind) { osdKind = kind; osdTimer.restart() }
         Timer { id: osdTimer; interval: 1600; onTriggered: win.osdKind = "" }
@@ -91,7 +106,7 @@ Variants {
         }
 
         readonly property bool full: Prefs.info === "full"
-        readonly property var built: !Prefs.built ? [[], []] : win.notch ? Pieces.sides(Prefs.pieces) : [Prefs.pieces, []]
+        readonly property var sides: !built ? [[], []] : win.notch ? Pieces.sides(pieces) : [upright ? [] : pieces, []]
         component BarText: Label { font.family: Theme.bar; font.pixelSize: Theme.barPx(12); font.features: { "tnum": 1 } }
         component Value: RowLayout {
             id: val
@@ -100,7 +115,7 @@ Variants {
             property string text
             property color tint
             signal scrolled(int delta)
-            visible: win.full && on && !Prefs.built
+            visible: win.full && on && !win.built
             spacing: 5
             Icon { name: val.icon; size: 15; filled: true; color: val.tint }
             BarText { text: val.text; color: Theme.text; Layout.maximumWidth: 110 }
@@ -108,11 +123,11 @@ Variants {
         }
 
         // ---------- the layer surface ----------
-        anchors { top: !win.bottom; bottom: win.bottom; left: true; right: true }
-        implicitHeight: modelData.height
+        anchors { top: !win.bottom; bottom: win.bottom || win.upright; left: !win.east; right: win.east || !win.upright }
+        implicitHeight: modelData.height; implicitWidth: modelData.width
         exclusiveZone: Extras.on("edgehide") ? 0 : win.away + win.bar + 2
         color: "transparent"
-        WlrLayershell.layer: Notifs.important ? WlrLayer.Overlay : WlrLayer.Top   // over a fullscreen game too
+        WlrLayershell.layer: Notifs.important || short_ || panel === "password" ? WlrLayer.Overlay : WlrLayer.Top   // over a fullscreen game too
         WlrLayershell.namespace: "lumen-island"
         WlrLayershell.keyboardFocus: panel !== "" || answering && !settled ? WlrKeyboardFocus.Exclusive : answering ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         // a reply in a notification takes the keyboard, and then lets a click on a window have it back: that ends the reply
@@ -123,52 +138,42 @@ Variants {
         readonly property bool typed: contentItem.Window.active
         onTypedChanged: if (!typed && answering && settled) Notifs.typing = null
         // clicks pass through everywhere except the island, unless a panel is open
-        mask: Region { item: win.panel !== "" ? catcher : touch; Region { item: win.wideBar ? strip : null } }
+        mask: Region { item: win.panel !== "" || grip.wants ? catcher : grip.gone ? null : touch; Region { item: win.wideBar ? strip : null } }
 
         MouseArea {
             id: catcher
             anchors.fill: parent
             enabled: win.panel !== ""
-            onClicked: Lumen.close()
+            onClicked: if (win.panel !== "password") Lumen.close()
         }
         // only there while a panel is: a Shortcut left over when Lumen quits is taken down after Qt's
         // list of shortcuts, and that crashes
-        Loader { active: win.panel !== ""; sourceComponent: Component { Item { Shortcut { sequence: "Escape"; onActivated: Lumen.close() } } } }
+        Loader { active: win.panel !== "" && win.panel !== "password"; sourceComponent: Component { Item { Shortcut { sequence: "Escape"; onActivated: Lumen.close() } } } }
 
         // ---------- the island ----------
         readonly property Item current: ({
             compact: compactView, hover: compactView, drop: dropView, osd: osdView, action: actionView, notif: notifView,
-            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, overview: overviewLoader, whatsnew: newsLoader, scenes: scenesLoader, ask: askLoader, forum: forumLoader, switcher: switchLoader, welcome: tourLoader
+            control: controlLoader, launcher: launcherLoader, studio: studioLoader, power: powerLoader, zen: zenLoader, overview: overviewLoader, whatsnew: newsLoader, scenes: scenesLoader, ask: askLoader, forum: forumLoader, switcher: switchLoader, welcome: tourLoader, arrange: arrangeLoader, password: passwordLoader
         })[mode] ?? compactView
+
+        // extra: a size for each panel. Never bigger than the screen has room for
+        readonly property bool sized: Extras.on("panelsize") && panel !== "" && panel !== "password" && mode === panel
+        readonly property real grow: { if (!sized) return 1; const w = PanelSizes.of(panel), c = current; return w <= 1 ? w : Math.max(1, Math.min(w, (height - 16 - edge - inset) / Math.max(1, c.implicitHeight), (width - 2 * flare - 8) / Math.max(1, c.implicitWidth))) }
 
         // Attached, the island hangs from the edge like a notch: it reaches `lift` past the edge so the
         // corners there are off-screen, and two small curves (flares) blend it into the edge.
         // Floating, it's a shape of its own a little away from the edge.
         readonly property int lift: attached ? 28 : 0
-        readonly property int flare: attached && Prefs.corners !== "square" ? 14 : 0
+        readonly property int flare: attached && Prefs.corners !== "square" ? (sliver && !sliverClock ? 0 : 14) : 0
         readonly property color islandColor: Theme.ground
-
-        // The island and its two flares are drawn solid and made see-through together, so there's no seam.
-        Item {
-            id: back
-            x: island.x - win.flare
-            width: island.width + 2 * win.flare; height: Math.max(island.bodyHeight, win.flare)
-            y: win.attached ? (win.bottom ? win.height - height - win.edge + win.slide : win.edge - win.slide) : island.y
-            clip: win.attached
-            opacity: win.bodied ? Prefs.opacity : 0
-            Behavior on opacity { enabled: win.pills || win.wideBar; NumberAnimation { duration: Theme.ms(180) } }
-            layer.enabled: Prefs.opacity < 1
-            Rectangle { x: win.flare; y: win.bottom ? 0 : -win.lift; width: island.width; height: island.height; radius: island.radius; color: win.islandColor }
-            Flare { visible: win.flare > 0; size: win.flare; y: win.bottom ? parent.height - win.flare : 0; color: win.islandColor; flipped: win.bottom }
-            Flare { visible: win.flare > 0; x: parent.width - win.flare; y: win.bottom ? parent.height - win.flare : 0; size: win.flare; color: win.islandColor; mirrored: true; flipped: win.bottom }
-        }
 
         // what the pointer can touch: the island, and the gap behind it, so throwing the pointer at the edge works too
         Item {
             id: touch
-            readonly property real wide: win.tucked ? Math.max(island.width, 400) : island.width
-            x: Math.max(0, island.x - (wide - island.width) / 2); width: wide
-            y: win.tucked ? (win.bottom ? win.height - height : 0) : win.bottom ? win.height - height - win.edge : win.edge; height: win.tucked ? 3 : win.wideBar && !win.bodied ? 0 : island.bodyHeight + win.away
+            readonly property real wide: win.tucked ? Math.max(flat.width, 400) : flat.width       // along the edge
+            readonly property real deep: win.tucked ? 3 : win.wideBar && !win.bodied ? 0 : flat.bodyHeight + win.away
+            x: win.upright ? (win.east ? win.width - width : 0) : Math.max(0, island.x - (wide - island.width) / 2); width: win.upright ? deep : wide
+            y: win.upright ? Math.max(0, island.y - (wide - island.height) / 2) : win.tucked ? (win.bottom ? win.height - height : 0) : win.bottom ? win.height - height - win.edge : win.edge; height: win.upright ? wide : deep
             HoverHandler { id: gapHover }
             // files dragged onto the island stay on it
             DropArea {
@@ -177,45 +182,98 @@ Variants {
                 onEntered: d => { if (shelf.dragging || !Shelf.local(d.urls).length) d.accepted = false }
                 onDropped: d => { if (Shelf.add(d.urls)) { d.action = Qt.CopyAction; d.accepted = true } }
             }
-            MouseArea { anchors.fill: parent; enabled: win.away > 0; onClicked: Lumen.toggle("control") }
+            MouseArea { anchors.fill: parent; enabled: win.away > 0; onClicked: win.clicked(Qt.LeftButton) }
         }
 
         // extra: the full-width bar
         Item {
             id: strip
             visible: win.wideBar
-            x: win.attached ? 0 : win.away; width: win.width - 2 * x; height: win.bar
+            x: win.hung ? 0 : win.away; width: win.width - 2 * x; height: win.bar
             y: win.bottom ? win.height - height - win.away + win.slide : win.away - win.slide
-            Rectangle { anchors.fill: parent; visible: !win.pills; color: win.islandColor; opacity: Prefs.opacity; radius: win.attached ? 0 : Theme.r(height / 2); border.width: Prefs.edge && !win.attached ? 1 : 0; border.color: Theme.alpha(Theme.text, 0.16) }
-            Rectangle { visible: Extras.on("battline") && Sys.hasBattery && !win.pills; anchors.bottom: win.bottom ? undefined : parent.bottom; x: win.attached ? 0 : parent.height / 2; height: 2; width: (parent.width - 2 * x) * Sys.batteryPct / 100; color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Sys.charging ? Theme.green : Theme.accent }
+            Rectangle { anchors.fill: parent; visible: !win.pills && !win.thirds; color: win.islandColor; opacity: Prefs.opacity; radius: win.attached ? 0 : Theme.r(height / 2); border.width: Prefs.edge && !win.attached ? 1 : 0; border.color: Theme.alpha(Theme.text, 0.16) }
+            Loader { active: win.thirds; anchors.fill: parent; source: active ? "Thirds.qml" : ""; onLoaded: { item.win = win; item.row = compactRow } }
+            Rectangle { visible: Extras.on("battline") && Sys.hasBattery && !win.pills && !win.thirds; anchors.bottom: win.bottom ? undefined : parent.bottom; x: win.attached ? 0 : parent.height / 2; height: 2; width: (parent.width - 2 * x) * Sys.batteryPct / 100; color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Sys.charging ? Theme.green : Theme.accent }
             HoverHandler { id: stripHover }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton; onClicked: e => win.clicked(e.button) }
             WheelHandler { enabled: Extras.on("scrollvol"); acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; onWheel: e => win.louder(e) }
         }
+        IslandGrip { id: grip; win: win }
+        function pressed_(on) { grip.press(on) }
+        IslandLean { id: leaning; win: win }
         function clicked(button) {
+            if (grip.took) return;       // that was a hold
             if (button === Qt.RightButton) Lumen.openStudio("themes");
             else if (button === Qt.MiddleButton) { if (Extras.on("midpause")) win.player?.togglePlaying(); else Lumen.openLauncher("") }
-            else Lumen.toggle("control");
+            // extra: a second click does something else, so the first one waits a moment for it
+            else if (!Extras.on("doubleclick") || Lumen.panel !== "") Lumen.toggle("control");
+            else if (once.running) { once.stop(); Action.act(Extras.opt("doubleclick", "what")) }
+            else once.restart();
         }
+        Timer { id: once; interval: 260; onTriggered: Lumen.toggle("control") }
         // a touchpad sends many small steps
         function louder(e) { if (e.angleDelta.y) Sys.setVolume(Sys.volume + Math.max(-0.1, Math.min(0.1, e.angleDelta.y / 120 * 0.05))) }
 
+        // The outline: soft accent while music plays, or a thin line when that's chosen. Attached, it
+        // follows the flares too, so it runs unbroken into the edge.
+        readonly property bool singing: playing && Prefs.music && mode === "compact"
+        readonly property color lineColor: singing ? Theme.alpha(Theme.accent, 0.55) : Theme.alpha(Theme.text, 0.16)
+        readonly property bool lined: (singing || Prefs.edge) && !battline.here
+
+        readonly property var skins: sliver ? [] : Extras.skins.map(e => e.skin).filter(f => !upright || f === "GlassRim.qml" || f === "Win98.qml")
+        // Everything that is the island, so it can be squeezed, leant and thrown as one
+        Item {
+        id: whole
+        anchors.fill: parent
+        transform: [Scale { origin.x: island.x + island.width / 2; origin.y: win.upright ? island.y + island.height / 2 : win.bottom ? win.height : 0; xScale: grip.wide; yScale: grip.tall },
+                    Matrix4x4 { matrix: { const k = win.bottom ? -leaning.lean : leaning.lean, y = win.bottom ? win.height : 0; return leaning.lean === 0 ? Qt.matrix4x4() : Qt.matrix4x4(1, k, 0, -k * y, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) } },
+                    Translate { x: grip.dx; y: grip.dy }]
+
+        // How it would be at the top edge. Standing up, that's turned to the side: `along` the edge and away from it
+        Item {
+            id: flat
+            readonly property real bodyHeight: win.upright ? island.width - win.lift : island.bodyHeight
+            readonly property real radius: island.radius
+            readonly property bool small: island.small
+            x: !win.upright ? island.x : win.east ? island.y : win.height - island.y - island.height
+            y: win.upright ? win.away - win.lift - win.slide : island.y
+            width: win.upright ? island.height : island.width; height: win.upright ? island.width : island.height
+        }
+        component Turned: Item { width: win.upright ? win.height : win.width; height: win.upright ? win.width : win.height; anchors.centerIn: parent; rotation: !win.upright ? 0 : win.east ? 90 : -90 }
+        Turned {
+        // The island and its two flares are drawn solid and made see-through together, so there's no seam.
+        Item {
+            id: back
+            x: flat.x - win.flare
+            width: flat.width + 2 * win.flare; height: Math.max(flat.bodyHeight, win.flare)
+            y: win.attached ? (win.bottom ? win.height - height - win.edge + win.slide : win.edge - win.slide) : flat.y
+            clip: win.attached
+            opacity: win.bodied ? Prefs.opacity : 0
+            Behavior on opacity { enabled: win.pills || win.wideBar; NumberAnimation { duration: Theme.ms(180) } }
+            layer.enabled: Prefs.opacity < 1
+            Rectangle { x: win.flare; y: win.bottom ? 0 : -win.lift; width: flat.width; height: flat.height; radius: island.radius; color: win.islandColor }
+            Flare { visible: win.flare > 0; size: win.flare; y: win.bottom ? parent.height - win.flare : 0; color: win.islandColor; flipped: win.bottom }
+            Flare { visible: win.flare > 0; x: parent.width - win.flare; y: win.bottom ? parent.height - win.flare : 0; size: win.flare; color: win.islandColor; mirrored: true; flipped: win.bottom }
+        }
+
+        }
+
         Rectangle {
             id: island
-            readonly property real wanted: Math.min(win.current.implicitWidth, win.width - 2 * win.flare - 8)
+            readonly property real wanted: win.upright ? Math.min(win.current.implicitWidth * win.grow, win.width - 16) + win.lift : Math.min(win.current.implicitWidth * win.grow, win.width - 2 * win.flare - 8)
             readonly property real side: win.attached ? win.flare + 10 : win.away
-            x: win.notch || Prefs.side === "center" ? (parent.width - width) / 2 : Prefs.side === "left" ? side : parent.width - width - side
-            y: win.bottom ? win.height - bodyHeight - win.away - win.edge + win.slide : win.edge + win.away - win.lift - win.slide
+            x: win.upright ? (win.east ? win.width - width - win.away + win.lift + win.slide : win.away - win.lift - win.slide) : win.notch || Prefs.side === "center" ? (parent.width - width) / 2 : Prefs.side === "left" ? side : parent.width - width - side
+            y: win.upright ? Math.round((win.height - height) / 2) : win.bottom ? win.height - bodyHeight - win.away - win.edge + win.slide : win.edge + win.away - win.lift - win.slide
             width: wanted
-            property real bodyHeight: Math.min(win.current.implicitHeight + win.inset, win.height - 16 - win.edge)
-            height: bodyHeight + win.lift
+            property real bodyHeight: Math.min(win.current.implicitHeight * win.grow + win.inset, win.height - 16 - win.edge) + grip.pull
+            height: bodyHeight + (win.upright ? 0 : win.lift)
             readonly property bool small: win.mode === "compact" || win.mode === "hover" || win.mode === "osd" || win.mode === "action"
-            radius: Theme.r(compactView.listed ? 24 : small ? (win.attached ? Math.min(bodyHeight / 2, win.lift) : bodyHeight / 2) : 26)
+            radius: Theme.r(compactView.listed ? 24 : small ? win.upright ? (win.attached ? Math.min(win.bar / 2, win.lift) : win.bar / 2) : (win.attached ? Math.min(bodyHeight / 2, win.lift) : Math.min(bodyHeight / 2, 26)) : 26)
             color: "transparent"   // drawn by `back`, which can be see-through
             clip: true
 
-            Behavior on width { NumberAnimation { duration: Theme.ms(420); easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
-            Behavior on bodyHeight { NumberAnimation { duration: Theme.ms(420); easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
+            Behavior on width { enabled: !sizer.busy; NumberAnimation { duration: Theme.ms(Motion.grow); easing.type: Motion.on ? Easing.OutQuint : Easing.OutBack; easing.overshoot: 0.9 } }
+            Behavior on bodyHeight { enabled: !grip.busy && !sizer.busy; NumberAnimation { duration: Theme.ms(Motion.grow); easing.type: Motion.on ? Easing.OutQuint : Easing.OutBack; easing.overshoot: 0.9 } }
             Behavior on radius { NumberAnimation { duration: Theme.ms(300); easing.type: Easing.OutCubic } }
 
             // extra: scrolling anywhere on it is the volume, unless what's under the pointer takes it
@@ -224,14 +282,18 @@ Variants {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: e => win.louder(e)
             }
+            // extras: pulled, thrown, shaken, held or squeezed
+            DragHandler { id: dragging; target: null; enabled: grip.drags && ["compact", "hover", "notif", "osd"].includes(win.mode); acceptedButtons: Qt.LeftButton; dragThreshold: 6
+                          onActiveChanged: if (active) grip.start(); else grip.end(centroid.velocity); onActiveTranslationChanged: if (active) grip.move(activeTranslation) }
             HoverHandler { id: inHover }     // in here, not in `touch`: the buttons keep the pointer from anything that isn't around them
             QtObject { id: hover; readonly property bool hovered: inHover.hovered || gapHover.hovered || stripHover.hovered }
 
             // everything inside stays clear of the part past the edge
             Item {
                 id: body
-                y: win.bottom ? 0 : win.lift + win.inset
-                width: parent.width
+                x: win.upright && !win.east ? win.lift : 0
+                y: win.bottom || win.upright ? 0 : win.lift + win.inset
+                width: parent.width - (win.upright ? win.lift : 0)
                 height: island.bodyHeight - win.inset
 
             // ===== compact / hover =====
@@ -239,13 +301,13 @@ Variants {
                 id: compactView
                 readonly property bool wide: win.mode === "hover"
                 readonly property var acts: Apps.shownActivities
-                readonly property bool listed: wide && (acts.length > 0 || Shelf.files.length > 0)   // hovering opens the list of activities
+                readonly property bool listed: wide && (win.upright || acts.length > 0 || Shelf.files.length > 0 || (marks.active && marks.item?.any === true) || (songs.wanted && UpNext.next.length > 0))   // hovering opens the list of activities
                 // with a notch, both sides are as wide as the wider one, so the gap stays in the middle
                 readonly property real leftPart: gap.x
                 readonly property real rightPart: compactRow.implicitWidth - gap.x - gap.width
-                implicitWidth: win.wideBar ? (listed ? 380 : 240) : Math.max((win.notch ? win.notchW + 2 * Math.max(leftPart, rightPart) : compactRow.implicitWidth) + 28, listed ? 380 : 0)
+                implicitWidth: win.upright ? win.bar + (listed ? 330 : 0) : win.sliver ? (win.sliverClock ? 74 : 96) : win.wideBar ? (listed ? 380 : 240) : Math.max((win.notch ? win.notchW + 2 * Math.max(leftPart, rightPart) : compactRow.implicitWidth) + 28, listed ? 380 : 0)
                 readonly property int head: win.wideBar ? 8 : win.bar          // over the list
-                implicitHeight: listed ? head + actCol.implicitHeight + 12 : win.wideBar ? 1 : win.bar
+                implicitHeight: win.upright ? Math.max(column.item?.implicitHeight ?? 0, listed ? actCol.implicitHeight + 28 : 0) : win.sliver ? (win.sliverClock ? 20 : 5) : listed ? head + actCol.implicitHeight + 12 : win.wideBar ? 1 : win.bar
                 width: implicitWidth; height: implicitHeight
                 anchors.horizontalCenter: parent.horizontalCenter
                 opacity: win.mode === "compact" || win.mode === "hover" ? 1 : 0
@@ -257,6 +319,7 @@ Variants {
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     onClicked: e => win.clicked(e.button)
+                    onPressedChanged: grip.press(pressed && pressedButtons === Qt.LeftButton)
                 }
 
                 // extra: a pill behind every piece
@@ -274,11 +337,14 @@ Variants {
                         }
                     }
                 }
-                component Stretch: Item { property bool stretches: true; property real room: 0; visible: win.wideBar && !Prefs.built && !win.notch; implicitWidth: room; implicitHeight: 1 }
+                GlideAll { row: compactRow; origin: win.notch ? gap.x + gap.width / 2 : win.wideBar ? 0 : compactRow.width / 2; time: Motion.grow }
+                GlideAll { row: stateRow }
+                component Stretch: Item { property bool stretches: true; property real room: 0; visible: win.wideBar && !win.built && !win.notch; implicitWidth: room; implicitHeight: 1 }
 
                 RowLayout {
                     id: compactRow
                     parent: win.wideBar ? strip : compactView
+                    visible: !win.upright; opacity: win.sliver ? 0 : 1
                     x: win.notch ? parent.width / 2 - gap.x - gap.width / 2 : (parent.width - width) / 2
                     height: win.bar
                     spacing: win.pills ? 28 : 12
@@ -297,12 +363,12 @@ Variants {
                     onSpacingChanged: Qt.callLater(spread)
                     Connections { target: strip; function onWidthChanged() { Qt.callLater(compactRow.spread) } }
 
-                    Workspaces { visible: !Prefs.built && (Prefs.workspaces || compactView.wide) }
+                    Workspaces { visible: !win.built && (Prefs.workspaces || compactView.wide) }
                     Stretch {}
 
                     // album art bubble while playing
                     Rectangle {
-                        visible: Play.shown && Prefs.music && !Prefs.built
+                        visible: Play.shown && Prefs.music && !win.built
                         implicitWidth: 22; implicitHeight: 22; radius: 11
                         color: Theme.alpha(Theme.accent, 0.25)
                         clip: true
@@ -315,20 +381,20 @@ Variants {
                         Icon { anchors.centerIn: parent; visible: !Prefs.original && !(win.player?.trackArtUrl); name: "music_note"; size: 14; color: Theme.accent }
                     }
 
-                    BarText { visible: !Prefs.built && Prefs.day && !compactView.wide && !Prefs.date; text: Qt.formatDateTime(clock.date, "ddd"); color: Theme.subtext }
+                    BarText { visible: !win.built && Prefs.day && !compactView.wide && !Prefs.date; text: Qt.formatDateTime(clock.date, "ddd"); color: Theme.subtext }
                     BarText {
-                        visible: !Prefs.built
-                        text: Theme.time(clock.date, false, (Prefs.seconds && !LowPower.on))
+                        visible: !win.built
+                        text: Theme.time(compactView.wide ? clock.date : Theme.told(clock.date), false, (Prefs.seconds && !LowPower.on))
                         font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: rolling.active ? "transparent" : Theme.text
                         Loader { id: rolling; active: Extras.on("rollnums") && !(Prefs.seconds && !LowPower.on); sourceComponent: RollText { text: rolling.parent.text; font: rolling.parent.font } }
                     }
                     BarText {
-                        visible: !Prefs.built && (compactView.wide || Prefs.date)
+                        visible: !win.built && (compactView.wide || Prefs.date)
                         text: Qt.formatDateTime(clock.date, "ddd d MMM")
                         color: Theme.subtext; font.pixelSize: Theme.barPx(12)
                     }
                     BarText {
-                        visible: !Prefs.built && compactView.wide && win.player !== null && (win.player?.trackTitle ?? "") !== ""
+                        visible: !win.built && compactView.wide && win.player !== null && (win.player?.trackTitle ?? "") !== ""
                         text: (win.player?.trackTitle ?? "") + (win.player?.trackArtist ? " · " + win.player.trackArtist : "")
                         Layout.maximumWidth: 240
                         color: Theme.subtext; font.pixelSize: Theme.barPx(12)
@@ -337,9 +403,9 @@ Variants {
                     Stretch {}
 
                     // a bar built by hand, around the camera if there is one
-                    Repeater { model: win.built[0]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
+                    Repeater { model: win.sides[0]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
                     Item { id: gap; visible: win.notch !== null; implicitWidth: win.notchW; implicitHeight: 1 }
-                    Repeater { model: win.built[1]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
+                    Repeater { model: win.sides[1]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
 
                     // the focus timer
                     Item {
@@ -380,7 +446,7 @@ Variants {
                     // 60 fps and took a third of a processor core the whole time music played)
                     Row {
                         id: eq
-                        visible: win.playing && Prefs.music && Prefs.original && !Prefs.built
+                        visible: win.playing && Prefs.music && Prefs.original && !win.built
                         spacing: 2
                         property int step: 0
                         Timer {
@@ -401,10 +467,10 @@ Variants {
                     }
 
                     // hum is open, but paused
-                    Icon { visible: Play.shown && !win.playing && Prefs.music && !Prefs.built; name: "pause"; size: 14; color: Theme.accent }
+                    Icon { visible: Play.shown && !win.playing && Prefs.music && !win.built; name: "pause"; size: 14; color: Theme.accent }
 
                     // bars that follow the music
-                    Wave { visible: win.playing && Prefs.music && !Prefs.original && !Prefs.built; on: visible && compactView.visible && win.visible && !win.fullscreen && win.onFocused }
+                    Wave { visible: win.playing && Prefs.music && !Prefs.original && !win.built; on: visible && compactView.visible && win.visible && !win.fullscreen && win.onFocused }
 
                     // new messages on the forum
                     Item {
@@ -429,8 +495,9 @@ Variants {
                     }
 
                     RowLayout {
+                        id: stateRow
                         spacing: 6
-                        visible: (!win.full && !Prefs.built) || Sys.recording || Sys.micApps !== "" || Game.on || LowPower.on || Lumen.dnd || Notifs.hush !== "" || win.camera.length > 0 || win.watched.length > 0 || dots.count > 0 || (Prefs.layout && !Prefs.built && Keyboard.code !== "")
+                        visible: (!win.full && !win.built) || Sys.recording || Sys.micApps !== "" || Zen.on || Game.on || LowPower.on || Lumen.dnd || Notifs.hush !== "" || win.camera.length > 0 || win.watched.length > 0 || dots.count > 0 || (Prefs.layout && !win.built && Keyboard.code !== "")
                         Rectangle {
                             visible: Sys.recording
                             implicitWidth: recRow.implicitWidth + 12; implicitHeight: 20; radius: 10
@@ -479,19 +546,20 @@ Variants {
                             Icon { id: dot; required property var modelData; name: modelData.icon; size: 16; filled: true; color: Apps.toneColor(modelData.tone)
                                    MouseArea { anchors.fill: parent; anchors.margins: -4; enabled: !!dot.modelData.what; cursorShape: Qt.PointingHandCursor; onClicked: Extras.perform(dot.modelData.id, dot.modelData.what) } }
                         }
+                        Icon { visible: Zen.on; name: "spa"; size: 16; filled: true; color: "#5fb98a"; MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Lumen.toggle("zen") } }
                         Icon { visible: LowPower.on; name: "energy_savings_leaf"; size: 16; color: Theme.green }
                         Icon { visible: Game.on; name: "sports_esports"; size: 16; color: Theme.subtext }
                         Icon { visible: Lumen.dnd; name: "notifications_off"; size: 16; color: Theme.subtext }
-                        Icon { visible: !Prefs.built && !win.full && (Prefs.network || compactView.wide); name: Sys.netIcon; size: 16; color: Theme.subtext }
-                        Icon { visible: !Prefs.built && !win.full && compactView.wide; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
-                        BarText { visible: !Prefs.built && Prefs.layout && Keyboard.code !== ""; text: Keyboard.code; color: Theme.subtext }
+                        Icon { visible: !win.built && !win.full && (Prefs.network || compactView.wide); name: Sys.netIcon; size: 16; color: Theme.subtext }
+                        Icon { visible: !win.built && !win.full && compactView.wide; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
+                        BarText { visible: !win.built && Prefs.layout && Keyboard.code !== ""; text: Keyboard.code; color: Theme.subtext }
                         Icon {
-                            visible: !Prefs.built && Sys.hasBattery && Prefs.battery && !win.full && (Prefs.info !== "text" || compactView.wide || Sys.charging)
+                            visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (Prefs.info !== "text" || compactView.wide || Sys.charging)
                             name: Sys.batteryIcon; size: 16
                             color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }
                         BarText {
-                            visible: !Prefs.built && Sys.hasBattery && Prefs.battery && !win.full && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low))
+                            visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low))
                             text: Sys.batteryPct + "%"
                             font.pixelSize: Theme.barPx(12); color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }
@@ -524,18 +592,38 @@ Variants {
                     }
                 }
 
+                // extra: standing up, everything is in a column of its own
+                Loader { id: column; active: win.upright; x: win.east ? parent.width - width : 0; width: win.bar; height: parent.height; source: active ? "SideColumn.qml" : ""; onLoaded: { item.win = win; item.now = Qt.binding(() => clock.date) } }
+                Loader { active: grip.pull > 0; y: win.bar; width: parent.width; height: grip.pull; sourceComponent: Component { Item {
+                    opacity: Math.min(1, Math.max(0, (grip.pull - 26) / 50)); clip: true
+                    Column { anchors.centerIn: parent; spacing: 4
+                        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: grip.what.icon; size: 20; filled: grip.far; color: grip.far ? Theme.accent : Theme.subtext }
+                        BarText { visible: grip.pull > 64; anchors.horizontalCenter: parent.horizontalCenter; text: grip.what.name; color: grip.far ? Theme.text : Theme.subtext } }
+                } } }
+                // extra: the sliver over a full screen
+                Loader { active: win.sliver; anchors.fill: parent; sourceComponent: Component { Item {
+                    BarText { visible: win.sliverClock; anchors.centerIn: parent; text: Theme.time(clock.date); font.weight: Font.Bold; font.pixelSize: 11 }
+                    Rectangle { visible: !win.sliverClock || Sys.recording || win.camera.length > 0; anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: parent.width - 24; height: 2; radius: 1; color: Sys.recording || win.camera.length ? Theme.red : Theme.alpha(Theme.text, 0.35) }
+                } } }
+
                 // hover: what every connected app is doing, with its buttons
+                ScriptModel { id: actModel; objectProp: "app"; values: Motion.on && compactView.wide ? compactView.acts.slice(0, 4) : [] }
+                GlideAll { row: actCol; down: true }
                 ColumnLayout {
                     id: actCol
-                    anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: compactView.head + 2; leftMargin: 10; rightMargin: 10 }
+                    anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: win.upright ? 14 : compactView.head + 2; leftMargin: win.upright && !win.east ? win.bar + 4 : 10; rightMargin: win.east ? win.bar + 4 : 10 }
                     spacing: 6
                     opacity: compactView.listed ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Theme.ms(180) } }
+                    // standing up there's no room on it for words: they're here
+                    Loader { active: win.upright; visible: active; Layout.fillWidth: true; source: active ? "SideHead.qml" : ""; onLoaded: item.now = Qt.binding(() => clock.date) }
+                    Loader { id: marks; active: Extras.on("marks"); visible: active && item?.any === true; Layout.fillWidth: true; source: active ? "SoonRow.qml" : "" }
                     ShelfRow { id: shelf; visible: Shelf.files.length > 0; Layout.fillWidth: true }
+                    Loader { id: songs; readonly property bool wanted: compactView.wide && Extras.on("upnext") && Extras.opt("upnext", "hover") && Play.hum !== null; active: wanted && UpNext.next.length > 0; visible: active; Layout.fillWidth: true; sourceComponent: Component { UpNextList { most: 3 } } }
                     Repeater {
-                        model: compactView.wide ? compactView.acts.slice(0, 4) : []
-                        ActivityCard { required property var modelData; act: modelData; Layout.fillWidth: true }
+                        model: Motion.on ? actModel : compactView.wide ? compactView.acts.slice(0, 4) : []
+                        ActivityCard { required property var modelData; act: Motion.on ? compactView.acts.find(a => a.app === modelData.app) ?? modelData : modelData; Layout.fillWidth: true }
                     }
                 }
             }
@@ -666,7 +754,8 @@ Variants {
                     }
                     NotifCard {
                         id: topCard
-                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4; topMargin: 4 - 34 * notifView.drop }
+                        scale: 1 - 0.05 * notifView.drop
                         n: notifView.list[0] ?? null
                         popup: true
                         color: Qt.tint(Theme.ground, Theme.alpha(Theme.text, 0.11)); border.width: 0
@@ -680,6 +769,13 @@ Variants {
                 }
 
                 // fanned out: every popup, newest first
+                ScriptModel { id: fanModel; values: Motion.on && notifView.fanned ? notifView.list : [] }
+                GlideAll { row: fanCol; down: true; unfolds: true }
+                // a new one comes down over the one that was on top
+                property var first: null
+                property real drop: 0
+                onListChanged: { const n = list[0] ?? null; if (Motion.on && n && first && n !== first && list.includes(first) && !fanned) dropIn.restart(); first = n }
+                NumberAnimation { id: dropIn; target: notifView; property: "drop"; from: 1; to: 0; duration: Motion.move; easing.type: Easing.OutQuint }
                 ColumnLayout {
                     id: fanCol
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
@@ -688,7 +784,7 @@ Variants {
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Theme.ms(160) } }
                     Repeater {
-                        model: notifView.fanned ? notifView.list : []
+                        model: Motion.on ? fanModel : notifView.fanned ? notifView.list : []
                         NotifCard {
                             required property var modelData
                             Layout.fillWidth: true
@@ -702,45 +798,42 @@ Variants {
             }
 
             // ===== panels =====
-            PanelSlot { id: controlLoader; name: "control"; mode: win.mode; source: "ControlPanel.qml" }
-            PanelSlot { id: launcherLoader; name: "launcher"; mode: win.mode; source: "LauncherPanel.qml" }
-            PanelSlot { id: studioLoader; name: "studio"; mode: win.mode; source: "StudioPanel.qml" }
-            PanelSlot { id: powerLoader; name: "power"; mode: win.mode; source: "PowerPanel.qml" }
-            PanelSlot { id: overviewLoader; name: "overview"; mode: win.mode; source: "OverviewPanel.qml" }
-            PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; source: "WhatsNewPanel.qml" }
-            PanelSlot { id: scenesLoader; name: "scenes"; mode: win.mode; source: "ScenesPanel.qml" }
-            PanelSlot { id: askLoader; name: "ask"; mode: win.mode; source: "AskPanel.qml" }
-            PanelSlot { id: forumLoader; name: "forum"; mode: win.mode; source: "ForumPanel.qml" }
-            PanelSlot { id: switchLoader; name: "switcher"; mode: win.mode; source: "SwitcherPanel.qml" }
-            PanelSlot { id: tourLoader; name: "welcome"; mode: win.mode; source: "WelcomePanel.qml" }
+            Loader {
+                id: sizer
+                readonly property bool busy: item?.busy ?? false
+                active: win.sized; source: active ? "extras/PanelGrip.qml" : ""; z: 5
+                anchors.right: parent.right; y: win.bottom ? 0 : parent.height - height
+                onLoaded: item.win = win
+            }
+            PanelSlot { id: controlLoader; name: "control"; mode: win.mode; grow: win.grow; source: "ControlPanel.qml" }
+            PanelSlot { id: launcherLoader; name: "launcher"; mode: win.mode; grow: win.grow; source: "LauncherPanel.qml" }
+            PanelSlot { id: studioLoader; name: "studio"; mode: win.mode; grow: win.grow; source: "StudioPanel.qml" }
+            PanelSlot { id: powerLoader; name: "power"; mode: win.mode; grow: win.grow; source: "PowerPanel.qml" }
+            PanelSlot { id: overviewLoader; name: "overview"; mode: win.mode; grow: win.grow; source: "OverviewPanel.qml" }
+            PanelSlot { id: newsLoader; name: "whatsnew"; mode: win.mode; grow: win.grow; source: "WhatsNewPanel.qml" }
+            PanelSlot { id: scenesLoader; name: "scenes"; mode: win.mode; grow: win.grow; source: "ScenesPanel.qml" }
+            PanelSlot { id: askLoader; name: "ask"; mode: win.mode; grow: win.grow; source: "AskPanel.qml" }
+            PanelSlot { id: forumLoader; name: "forum"; mode: win.mode; grow: win.grow; source: "ForumPanel.qml" }
+            PanelSlot { id: zenLoader; name: "zen"; mode: win.mode; grow: win.grow; source: "ZenPanel.qml" }
+            PanelSlot { id: switchLoader; name: "switcher"; mode: win.mode; grow: win.grow; source: "SwitcherPanel.qml" }
+            PanelSlot { id: arrangeLoader; name: "arrange"; mode: win.mode; grow: win.grow; source: "ArrangePanel.qml" }
+            PanelSlot { id: passwordLoader; name: "password"; mode: win.mode; source: "PasswordPanel.qml" }
+            PanelSlot { id: tourLoader; name: "welcome"; mode: win.mode; grow: win.grow; source: "WelcomePanel.qml" }
             }
         }
 
-        // extra: what else is going on, in a dot next to the island
-        Rectangle {
-            id: second
-            readonly property var act: !Extras.on("seconddot") || win.wideBar || win.pills ? null : compactView.acts[Focus.on ? 0 : 1] ?? null
-            readonly property bool there: act !== null && win.mode === "compact" && win.onFocused
-            readonly property color tint: act ? Apps.toneColor(act.tone) : Theme.accent
-            readonly property real away: win.flare + 6
-            width: win.bar - (win.attached ? 6 : 0); height: width; radius: Theme.r(width / 2); color: win.islandColor
-            x: Prefs.side === "right" && !win.notch ? island.x - width - away : island.x + island.width + away
-            y: win.bottom ? win.height - height - (win.attached ? 3 : win.away) + win.slide : (win.attached ? 3 : win.away) - win.slide
-            opacity: there ? Prefs.opacity : 0; scale: there ? 1 : 0.4; visible: opacity > 0
-            border.width: Prefs.edge ? 1 : 0; border.color: Theme.alpha(Theme.text, 0.16)
-            Behavior on opacity { NumberAnimation { duration: Theme.ms(200) } }
-            Behavior on scale { NumberAnimation { duration: Theme.ms(320); easing.type: Easing.OutBack } }
-            Ring { visible: (second.act?.progress ?? -1) >= 0; anchors.centerIn: parent; size: parent.width - 6; line: 2.5; value: second.act?.progress ?? 0; color: second.tint }
-            Icon { anchors.centerIn: parent; name: second.act?.icon || "circle"; size: 15; filled: true; color: second.tint }
-        }
+        // extra: what else is going on, in a dot next to the island, or the island splits in two
+        SecondIsland { id: second; win: win; island: island; acts: compactView.acts }
 
+        Turned {
+        id: front
         // extra: the battery along the island's outline
         Loader {
             id: battline
             readonly property bool here: Extras.on("battline") && Sys.hasBattery && !win.wideBar && !win.pills
-            active: here; source: here ? "BatteryLine.qml" : ""
-            x: island.x; width: island.width; height: island.bodyHeight
-            y: win.attached ? (win.bottom ? win.height - height + win.slide : -win.slide) : island.y
+            active: here && !win.sliver; source: active ? "BatteryLine.qml" : ""
+            x: flat.x; width: flat.width; height: flat.bodyHeight
+            y: win.attached ? (win.bottom ? win.height - height + win.slide : -win.slide) : flat.y
             opacity: win.mode === "compact" || win.mode === "hover" ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.ms(180) } }
             transform: Scale { origin.y: battline.height / 2; yScale: win.attached && win.bottom ? -1 : 1 }
@@ -749,32 +842,32 @@ Variants {
             Binding { target: battline.item; property: "flare"; value: win.flare; when: battline.item !== null }
         }
 
-        // The outline: soft accent while music plays, or a thin line when that's chosen. Attached, it
-        // follows the flares too, so it runs unbroken into the edge.
-        readonly property bool singing: playing && Prefs.music && mode === "compact"
-        readonly property color lineColor: singing ? Theme.alpha(Theme.accent, 0.55) : Theme.alpha(Theme.text, 0.16)
-        readonly property bool lined: (singing || Prefs.edge) && !battline.here
+        // extra: a mark for everything in the next hour
+        Loader { active: Extras.on("marks") && Soon.list.length > 0 && !win.wideBar; anchors.fill: parent; source: active ? "SoonMarks.qml" : ""; onLoaded: { item.win = win; item.flat = flat } }
+        // extra: how far a download or an installation is
+        Loader { active: Loads.on; anchors.fill: parent; source: active ? "LoadLine.qml" : ""; onLoaded: { item.win = win; item.flat = flat } }
+
         Rectangle {
-            anchors.fill: island
+            x: flat.x; y: flat.y; width: flat.width; height: flat.height
             radius: island.radius; color: "transparent"
             border.width: singing_ ? 1.5 : 1; border.color: win.lineColor
             readonly property bool singing_: win.singing
-            opacity: !win.attached && win.lined && win.bodied ? 1 : 0
+            opacity: !win.attached && win.lined && win.bodied && !win.sliver ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.ms(400) } }
         }
         Shape {
             id: glow
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
-            opacity: win.attached && win.lined && win.bodied ? 1 : 0
+            opacity: win.attached && win.lined && win.bodied && !win.sliver ? 1 : 0
             visible: opacity > 0
-            transform: [Translate { y: win.edge - win.slide }, Scale { origin.y: win.height / 2; yScale: win.bottom ? -1 : 1 }]
+            transform: [Translate { y: win.edge - win.slide }, Scale { origin.y: glow.height / 2; yScale: win.bottom ? -1 : 1 }]
             Behavior on opacity { NumberAnimation { duration: Theme.ms(400) } }
-            readonly property real l: island.x
-            readonly property real r: island.x + island.width
-            readonly property real b: island.bodyHeight
+            readonly property real l: flat.x
+            readonly property real r: flat.x + flat.width
+            readonly property real b: flat.bodyHeight
             readonly property real f: win.flare
-            readonly property real cr: Math.min(island.radius, island.bodyHeight - win.flare, island.width / 2)
+            readonly property real cr: Math.max(0.1, Math.min(island.radius, flat.bodyHeight - win.flare, flat.width / 2))
             ShapePath {
                 strokeWidth: win.singing ? 1.5 : 1; strokeColor: win.lineColor; fillColor: "transparent"
                 capStyle: ShapePath.FlatCap; joinStyle: ShapePath.RoundJoin
@@ -789,8 +882,12 @@ Variants {
             }
         }
 
-        // extras that dress the island up
-        Repeater { model: Extras.skins.map(e => e.skin); Loader { required property string modelData; anchors.fill: parent; z: item?.below ? -1 : 0; Component.onCompleted: setSource("extras/" + modelData, { win: win, island: island }) } }
+        // extras that dress the island up. Most of them know only the top and the bottom
+        component Skin: Loader { required property string modelData; anchors.fill: parent; z: item?.below ? -1 : 0; Component.onCompleted: setSource("extras/" + modelData, { win: win, island: flat }) }
+        Repeater { model: win.upright ? win.skins : []; Skin {} }
+        }
+        Repeater { model: win.upright ? [] : win.skins; Skin {} }
+        }
 
         SystemClock { id: clock; precision: Prefs.seconds && !LowPower.on && !win.fullscreen && !Lumen.islandHidden ? SystemClock.Seconds : SystemClock.Minutes }
     }

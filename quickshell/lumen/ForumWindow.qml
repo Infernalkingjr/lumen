@@ -15,6 +15,7 @@ FloatingWindow {
     Rectangle {
         anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.94); focus: true
         Keys.onEscapePressed: Forum.windowOpen = false
-        ForumView { anchors { fill: parent; margins: 14 } inWindow: true }
+        Loader { active: !Zen.chatsOff; anchors { fill: parent; margins: 14 } sourceComponent: ForumView { inWindow: true } }
+        Loader { active: Zen.chatsOff; anchors.centerIn: parent; width: 400; source: "ZenForum.qml" }
     }
 }

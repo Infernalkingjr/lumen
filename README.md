@@ -37,7 +37,7 @@ Lumen runs on [Arch Linux](https://archlinux.org), also on a Mac with [Asahi](ht
 
 | On | What the installer does |
 |---|---|
-| **Omarchy** | Puts Lumen in place of Omarchy's bar, menus, notifications and lock screen. Updates, apps and your own settings stay Omarchy's. |
+| **Omarchy** | Puts Lumen in place of Omarchy's bar, menus, notifications and lock screen. Updates, apps and your own settings stay Omarchy's, and its login screen unless you ask for Lumen's. |
 | **Arch** | Sets up Hyprland, Lumen and a login screen next to the desktop you have. |
 
 ```shell
@@ -92,6 +92,15 @@ It asks for a picture of you, or takes one with `--picture FILE`. Run it again (
 
 > [!CAUTION]
 > If the login screen ever stays black, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F3</kbd>, log in there, and run `bash ~/.config/lumen/install-login.sh --undo`. The one from before comes back.
+
+**Omarchy 4.6 and newer** has another login screen, without SDDM. There Lumen's comes with the main installer, which asks for it, and stays through Omarchy's updates:
+
+```shell
+bash install-lumen.sh --login      # again after changing your wallpaper or theme
+bash install-lumen.sh --no-login   # Omarchy's own back
+```
+
+If Lumen's doesn't start, crashes or freezes, Omarchy's own comes up in its place.
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>
 
@@ -285,6 +294,7 @@ Your old desktop settings come back. The programs it installed stay, they do no 
 - [Pixie SDDM](https://github.com/xCaptaiN09/pixie-sddm) by xCaptaiN09 (MIT), for the look of the login screen
 - [HyDE](https://github.com/HyDE-Project/HyDE), for the layout of this page
 - [Moonrise over Sitka](https://commons.wikimedia.org/wiki/File:Landscape_(20101219-FS-Tongass-SB-001).jpg) by the US Forest Service (public domain), for the Moonrise scene
+- [Denali before sunrise](https://commons.wikimedia.org/wiki/File:Denali,_seen_from_Wonder_Lake,_around_2-30_am._(2701cb23-1071-4701-a4b6-09ffe990e291).jpg) and [Denali in the evening light](https://commons.wikimedia.org/wiki/File:Denali,_Denali_National_Park_and_Preserve.jpg) by the US National Park Service (public domain), for Zen
 - [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (OFL), [Inter](https://rsms.me/inter/) (OFL) and [Lucide](https://lucide.dev) (ISC)
 
 <div align="right"><br><a href="#top"><kbd> <br> 🡅 <br> </kbd></a></div>

@@ -15,11 +15,12 @@ Rectangle {
     implicitWidth: 32
     implicitHeight: 32
     radius: Theme.r(height / 2)
-    color: active ? Theme.accent : (ma.containsMouse ? Theme.alpha(Theme.text, 0.1) : "transparent")
+    color: active && Theme.hollow === "all" ? "transparent" : active ? Theme.accent : (ma.containsMouse ? Theme.alpha(Theme.text, 0.1) : "transparent")
     Behavior on color { ColorAnimation { duration: Theme.anim } }
     scale: ma.pressed ? 0.92 : 1
     Behavior on scale { NumberAnimation { duration: Theme.ms(120) } }
 
+    Dress { kind: "round"; active: Theme.style !== "" && b.active; fill: b.color; down: ma.pressed; on: true }
     Icon { id: ic; anchors.centerIn: parent; color: b.iconColor; size: 19 }
     MouseArea {
         id: ma

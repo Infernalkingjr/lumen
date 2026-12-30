@@ -17,8 +17,8 @@ Rectangle {
     RowLayout {
         anchors { fill: parent; leftMargin: 12; rightMargin: 8 }
         spacing: 10
-        Icon { name: r.busy ? "progress_activity" : r.icon; size: 19; filled: r.on; color: r.on ? Theme.accent : Theme.text
-               RotationAnimation on rotation { running: r.busy; from: 0; to: 360; loops: Animation.Infinite; duration: 900; onStopped: parent.rotation = 0 } }
+        Icon { id: pic; name: r.busy ? "progress_activity" : r.icon; size: 19; filled: r.on; color: r.on ? Theme.accent : Theme.text
+               RotationAnimation on rotation { running: r.busy; from: 0; to: 360; loops: Animation.Infinite; duration: 900; onStopped: pic.rotation = 0 } }
         ColumnLayout {
             spacing: 0; Layout.fillWidth: true
             Label { text: r.title; font.weight: Font.DemiBold; Layout.fillWidth: true }

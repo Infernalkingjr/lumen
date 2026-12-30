@@ -21,7 +21,14 @@ Singleton {
         { family: "Doto", kind: "pixel", scale: 1.05, files: ["Doto"] },
         { family: "Silkscreen", kind: "block", scale: 0.86, files: ["Silkscreen-Regular", "Silkscreen-Bold"] },
         { family: "Bungee", kind: "block", scale: 0.84, files: ["Bungee-Regular"] },
-        { family: "Rubik Mono One", kind: "block", scale: 0.72, files: ["RubikMonoOne-Regular"] }
+        { family: "Rubik Mono One", kind: "block", scale: 0.72, files: ["RubikMonoOne-Regular"] },
+        // only for the styles in extras/styles.js, not in the list to pick from
+        { family: "Fredoka", quiet: true, scale: 1.04, files: ["Fredoka-Regular", "Fredoka-Bold"] },
+        { family: "PT Serif", quiet: true, scale: 1.02, files: ["PTSerif-Regular", "PTSerif-Bold"] },
+        { family: "Abril Fatface", quiet: true, scale: 0.94, files: ["AbrilFatface-Regular"] },
+        { family: "UnifrakturCook", quiet: true, files: ["UnifrakturCook-Bold"] },
+        { family: "Patrick Hand", quiet: true, scale: 1.16, files: ["PatrickHand-Regular"] },
+        { family: "Young Serif", quiet: true, scale: 0.94, files: ["YoungSerif-Regular"] }
     ]
     property var installed: []
     property var wanted: ({})      // families whose files are read
@@ -40,7 +47,7 @@ Singleton {
     // what a kind shows. The Nerd fonts on this computer count as code fonts
     function list(kind, search) {
         const q = search.trim().toLowerCase(), have = installed;
-        let out = own.filter(f => (f.files || !have.length || have.includes(f.family)) && (kind === "all" || f.kind === kind));
+        let out = own.filter(f => !f.quiet && (f.files || !have.length || have.includes(f.family)) && (kind === "all" || f.kind === kind));
         if (kind === "all" || kind === "code")
             out = out.concat(have.filter(f => !find(f) && (kind === "all" || /nerd font$/i.test(f))).map(f => ({ family: f, kind: "all" })));
         return out.filter(f => (f.name ?? f.family).toLowerCase().includes(q));

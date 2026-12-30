@@ -14,15 +14,16 @@ Item {
         id: track
         anchors.fill: parent
         radius: Theme.r(height / 2)
-        color: Theme.alpha(Theme.text, 0.08)
+        color: Theme.hollow === "all" ? "transparent" : Theme.alpha(Theme.text, 0.08)
         Rectangle {
             width: Math.max(height, parent.width * s.value)
             height: parent.height
             radius: Theme.r(height / 2)
-            color: Theme.accent
+            color: Theme.hollow === "all" ? "transparent" : Theme.accent
             Behavior on width { enabled: !drag.pressed; NumberAnimation { duration: Theme.ms(150) } }
         }
     }
+    Dress { kind: "slider"; value: s.value }
     Icon {
         anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter }
         name: s.icon; size: 19; color: Theme.accentFg; filled: true

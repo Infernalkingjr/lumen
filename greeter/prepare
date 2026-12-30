@@ -1,0 +1,32 @@
+#!/bin/bash
+# Runs as root each time greetd starts, before it (greetd.service.d/50-lumen-login.conf).
+# Writes a copy of greetd's settings that differs in one thing: Omarchy's login screen is started through Lumen's.
+# Omarchy's own file is never changed, so omarchy-system-login, autologin and updates work as always. When anything
+# isn't the way it's expected there is no copy, and greetd uses Omarchy's file.
+own=/usr/local/lib/lumen-login; splash=/usr/share/omarchy/default/splash
+conf=/etc/greetd/config.toml; run=/run/lumen-login; out=$run/config.toml
+umask 022
+rm -f -- "$out" "$out.new"
+mkdir -p "$run" || exit 0
+# greetd that keeps starting over: the third time within 30 seconds Omarchy's takes over. systemd gives up at the fifth
+read -r now _ < /proc/uptime; now=${now%.*}
+echo "$now" >> "$run/starts"
+[ "$(awk -v n="$now" '$1 >= n - 30' "$run/starts" | wc -l)" -lt 3 ] || echo "greetd keeps starting over" > "$run/off"
+[ ! -e "$run/off" ] || exit 0
+who=$(sed -n '/^\[default_session\]/,/^\[/s/^user *= *"\([^"]*\)" *$/\1/p' "$conf")
+id -- "$who" >/dev/null 2>&1 || exit 0
+install -d -m 755 -o "$who" "$run/state" || exit 0
+[ ! -e "$run/state/failed" ] || exit 0
+[ -x "$own/greeter" ] && bash -n "$own/greeter" 2>/dev/null && [ -x "$splash/greeter" ] || exit 0
+
+awk -v own="$own/greeter" -v theirs="$splash/greeter" '
+    /^\[/ { part = $0 }
+    part == "[default_session]" && /^command *=/ {
+        seen++; at = index($0, "\"" theirs)
+        rest = substr($0, at + length(theirs) + 1)
+        if (at && rest ~ /^( [a-z_][a-z0-9_-]*[$]?)?" *$/) { print "command = \"" own rest; done++; next }
+    }
+    { print }
+    END { exit !(seen == 1 && done == 1) }' "$conf" > "$out.new" && mv -f "$out.new" "$out"
+rm -f -- "$out.new"
+exit 0

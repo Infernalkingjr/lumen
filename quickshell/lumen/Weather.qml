@@ -52,8 +52,8 @@ Singleton {
             } catch (e) { w.problem = "Couldn't get the weather for " + asked }
         }
     }
-    function check(force) {
-        if (!town || proc.running || !(onBar || onLock || Extras.on("skyfall") || (!Desktop.covered && Desktop.on && Desktop.isOn("weather")))) return;
+    function check(force, asked) {
+        if (!town || proc.running || !(asked || onBar || onLock || Extras.on("skyfall") || Extras.windows.includes("morning") || (!Desktop.covered && Desktop.on && Desktop.isOn("weather")))) return;
         if (!force && Date.now() - checked < 29.5 * 60000) return;
         checked = Date.now(); proc.asked = town;
         proc.command = ["timeout", "40", "pigeon", "connect", "run", "weather", "forecast", "place=" + town, "days=7", "--json"];

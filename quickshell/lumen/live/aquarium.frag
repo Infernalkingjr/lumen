@@ -58,8 +58,10 @@ void main() {
     // stones, with light on top
     vec4 st[5] = vec4[5](vec4(0.2, 0.135, 0.15, 0.085), vec4(0.36, 0.11, 0.075, 0.045), vec4(ar - 0.24, 0.12, 0.13, 0.12), vec4(ar - 0.42, 0.10, 0.09, 0.05), vec4(ar * 0.55, 0.085, 0.05, 0.026));
     for (int i = 0; i < 5; i++) {
+        vec2 far = abs((p - st[i].xy) / st[i].zw); if (far.x > 1.6 || far.y > 1.6) continue;       // most of the picture has no stone near it
         float d = stone(p, st[i].xy, st[i].zw, float(i) * 7.0), a = smoothstep(0.02, -0.02, d); vec2 q = (p - st[i].xy) / st[i].zw;
         col *= 1.0 - 0.45 * smoothstep(1.25, 0.6, length((p - st[i].xy + vec2(-0.01, st[i].w * 0.85)) / vec2(st[i].z * 1.15, st[i].w * 0.35))) * (1.0 - a);
+        if (a <= 0.0) continue;
         vec3 c = mix(vec3(0.07, 0.12, 0.14), vec3(0.30, 0.37, 0.35), smoothstep(-0.7, 1.0, q.y + 0.35 * q.x + 0.35 * (fbm(q * 3.0 + float(i)) - 0.5)));
         c = mix(c, vec3(0.13, 0.27, 0.15), 0.6 * smoothstep(0.35, 0.8, q.y + 0.6 * noise(q * 6.0) - 0.2)); c += vec3(0.3, 0.42, 0.38) * caustic(q * 3.0) * 0.18 * smoothstep(0.0, 0.8, q.y);
         col = mix(col, c, a);
@@ -67,6 +69,7 @@ void main() {
     // bubbles from behind a stone
     for (int i = 0; i < 22; i++) {
         float fi = float(i), r = hash(vec2(fi, 2.0)), t = time * (0.06 + 0.035 * r) + r * 9.0, y = fract(t), src = mod(fi, 3.0) < 2.0 ? ar - 0.40 : 0.31;
+        if (abs(p.x - src) > 0.045) continue;
         vec2 at = vec2(src + 0.018 * sin(y * 16.0 + fi) + (r - 0.5) * 0.02, 0.13 + y * 0.92); float rad = (0.0028 + 0.0045 * r) * (0.7 + 0.6 * y), d = length(p - at);
         col += vec3(0.6, 0.85, 0.85) * (smoothstep(rad, rad * 0.75, d) * (0.10 + 0.55 * smoothstep(rad * 0.45, rad, d)) + 0.6 * smoothstep(rad * 0.35, 0.0, length(p - at - rad * vec2(-0.35, 0.4)))) * smoothstep(1.0, 0.93, y);
     }

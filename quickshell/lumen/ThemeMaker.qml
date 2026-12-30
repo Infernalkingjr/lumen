@@ -69,20 +69,50 @@ ColumnLayout {
         PillButton { text: "Save"; icon: "check"; primary: true; busy: saver.running; onClicked: root.save() }
     }
 
-    // two extras: colours that go together, and the ones in a picture
+    // three extras: colours that go together, the ones in a picture, and sliders for the mood
     readonly property bool thinks: Extras.on("surprise")
     readonly property bool looks: Extras.on("phototheme")
     RowLayout {
-        visible: root.thinks || root.looks
+        visible: root.thinks || root.looks || root.moody
         Layout.fillWidth: true; spacing: 8
         PillButton { visible: root.thinks; icon: "casino"; text: "Surprise me"; onClicked: root.think(Palette.idea(Math.random)) }
+        PillButton { visible: root.moody; icon: "tune"; text: "Mood"; primary: root.tuning; onClicked: root.tuning = !root.tuning }
         PillButton { visible: root.looks; icon: "add_photo_alternate"; text: "From a photo"; busy: picker.running || reader.running; onClicked: { root.problem = ""; picker.running = true } }
         Item { Layout.fillWidth: true }
-        Label { text: "Dark"; color: Theme.subtext }
-        Switch { id: dark; property bool chosen: root.from?.dark !== false; on: chosen; onToggled: { chosen = !chosen; if (root.idea) root.think(root.idea) } }
+        Label { visible: root.thinks || root.looks; text: "Dark"; color: Theme.subtext }
+        Switch { id: dark; visible: root.thinks || root.looks; property bool chosen: root.from?.dark !== false; on: chosen; onToggled: { chosen = !chosen; if (root.idea) root.think(root.idea) } }
+    }
+    readonly property bool moody: Extras.on("moods")
+    property bool tuning: false
+    property var calm: null          // the colours from before the sliders were touched
+    readonly property var still: ({ warm: 0, lively: 0, light: 0, strong: 0 })
+    property var mood: still
+    function feel(k, v) { if (!calm) calm = t; mood = Object.assign({}, mood, { [k]: Math.abs(v) < 0.06 ? 0 : v }); t = Rules.finish(Object.assign({}, calm, Palette.mood(calm, mood))) }
+    function settle() { calm = null; mood = still }       // another colour or another idea: the sliders start from there
+    GridLayout {
+        visible: root.moody && root.tuning; Layout.fillWidth: true; columns: 2; columnSpacing: 22; rowSpacing: 6
+        Repeater {
+            model: [["warm", "Cold", "Warm"], ["lively", "Calm", "Lively"], ["light", "Deep", "Light"], ["strong", "Soft", "Strong"]]
+            RowLayout {
+                id: m
+                required property var modelData
+                readonly property real now: root.mood[modelData[0]]
+                Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 10
+                Label { text: m.modelData[1]; color: m.now < 0 ? Theme.text : Theme.subtext; font.pixelSize: Theme.px(12); Layout.preferredWidth: Theme.px(38); horizontalAlignment: Text.AlignRight }
+                Item {
+                    Layout.fillWidth: true; implicitHeight: 28
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; radius: Theme.r(3); color: Theme.alpha(Theme.text, 0.12) }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; x: parent.width / 2 + Math.min(0, m.now) * (parent.width / 2 - 9); width: Math.abs(m.now) * (parent.width / 2 - 9); height: 6; color: Theme.accent }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; x: parent.width / 2 - 1; width: 2; height: 12; color: Theme.alpha(Theme.text, 0.3) }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; x: (parent.width - 18) * (m.now + 1) / 2; width: 18; height: 18; radius: Theme.r(9); color: Theme.accent; border.width: 3; border.color: Theme.bg }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; preventStealing: true; function at(x) { return Math.max(-1, Math.min(1, (x - 9) / (width - 18) * 2 - 1)) } onPressed: e => root.feel(m.modelData[0], at(e.x)); onPositionChanged: e => root.feel(m.modelData[0], at(e.x)); onDoubleClicked: root.feel(m.modelData[0], 0) }
+                }
+                Label { text: m.modelData[2]; color: m.now > 0 ? Theme.text : Theme.subtext; font.pixelSize: Theme.px(12); Layout.preferredWidth: Theme.px(38) }
+            }
+        }
     }
     property var idea: null          // dark or not → a theme, so that can be changed after
-    function think(f) { idea = f; t = Rules.finish(f(dark.on)) }
+    function think(f) { idea = f; settle(); t = Rules.finish(f(dark.on)) }
     Process {
         id: picker
         command: ["zenity", "--file-selection", "--title=A photo to take colours from", "--file-filter=Pictures | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG"]
@@ -135,7 +165,7 @@ ColumnLayout {
         ColourPicker {
             Layout.fillWidth: true; Layout.fillHeight: true
             value: root.t[root.key]
-            onPicked: v => root.t = Rules.change(root.t, root.key, v)
+            onPicked: v => { root.settle(); root.t = Rules.change(root.t, root.key, v) }
         }
     }
     Label {

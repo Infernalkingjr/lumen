@@ -1,0 +1,71 @@
+#!/bin/bash
+# Puts Lumen's login screen in, or takes it out. As root:
+#   setup install THEME     THEME is a finished theme: Main.qml, theme.conf with the colours, the pictures
+#   setup remove            everything as it was before
+#   setup status            which login screen this computer has, and whether Lumen's is in
+# It's ready for both: SDDM (Omarchy up to 4.5) gets the theme, greetd (4.6 and newer) gets a file of its own beside
+# greetd's settings, which does nothing until there is a greetd. So an update from one to the other needs nothing more.
+# Nothing of Omarchy's is changed, and no login screen is restarted. DESTDIR=/some/folder is a pretend system, for tests.
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); root=${DESTDIR:-}
+own=$root/usr/local/lib/lumen-login; drop=$root/etc/systemd/system/greetd.service.d/50-lumen-login.conf
+theme=$root/usr/share/sddm/themes/lumen; conf=$root/etc/sddm.conf.d/zzz-lumen.conf; keep=$root/var/lib/lumen-login
+parts=(greeter prepare setup greeter.lua shell.qml 50-lumen-login.conf)
+die() { echo "Stopped: $*" >&2; exit 1; }
+trap 'die "error on line $LINENO"' ERR
+which_one() { basename "$(readlink "$root/etc/systemd/system/display-manager.service" 2>/dev/null)" .service; }
+reload() { [ -n "$root" ] || systemctl daemon-reload; }
+me=(); [ "$EUID" -ne 0 ] || me=(-o root -g root)
+put() { install -d -m 755 "${me[@]}" "$2"; (cd "$1" && find . -type f -printf '%P\n') | while IFS= read -r f; do
+    install -D -m 644 "${me[@]}" "$1/$f" "$2/$f"; cmp -s "$1/$f" "$2/$f" || exit 1; done; find "$2" -type d -exec chmod 755 {} +; }
+swap() { rm -rf -- "$2.old"; [ ! -e "$2" ] || mv "$2" "$2.old"; mv "$1" "$2"; rm -rf -- "$2.old"; }
+
+case ${1:-} in
+status) printf '%s %s\n' "$(which_one)" "$([ -f "$drop" ] && [ -x "$own/greeter" ] && echo in || echo out)"; exit 0 ;;
+install|remove) [ -n "$root" ] || [ "$EUID" -eq 0 ] || die "run it with sudo" ;;
+*) sed -n '2,6p' "$0"; exit 1 ;;
+esac
+
+if [ "$1" = remove ]; then
+    # first what points at Lumen's, so nothing ever looks for a file that's gone
+    rm -f -- "$drop"; rmdir --ignore-fail-on-non-empty "${drop%/*}" 2>/dev/null || true; reload
+    if [ -e "$keep/sddm" ]; then
+        rm -f -- "$conf"; [ ! -f "$keep/before/zzz-lumen.conf" ] || cp -a "$keep/before/zzz-lumen.conf" "$conf.new"
+        rm -rf -- "$theme"; [ ! -d "$keep/before/theme" ] || cp -a "$keep/before/theme" "$theme"
+        [ ! -f "$conf.new" ] || mv "$conf.new" "$conf"
+    fi
+    rm -rf -- "$own" "$keep" "$root/run/lumen-login"
+    exit 0
+fi
+
+from=$(readlink -f "${2:?which theme?}"); [ "$from" != "$own/theme" ] || die "that's the one that's in"
+for f in "${parts[@]}"; do [ -s "$here/$f" ] || die "$f is missing"; done
+for f in Main.qml theme.conf background.jpg; do [ -s "$from/$f" ] || die "the theme has no $f"; done
+for f in greeter prepare setup; do bash -n "$here/$f"; done
+grep -q '^bg=' "$from/theme.conf" || die "the theme has no colours"
+
+# SDDM, when that's the one in use. A Lumen theme that's already picked in another way stays as it is
+if [ "$(which_one)" = sddm ] && [ ! -e "$root/etc/sddm.conf.d/zzzz-lumen-login.conf" ]; then
+    [ ! -f "$root/etc/sddm.conf" ] || ! grep -Eq '^[[:space:]]*(Current|InputMethod)[[:space:]]*=[[:space:]]*[^[:space:]]' "$root/etc/sddm.conf" || die "/etc/sddm.conf picks a login screen itself and would win"
+    for f in "$root"/etc/sddm.conf.d/*; do [ ! -e "$f" ] || [ "$f" = "$conf" ] || [[ ${f##*/} < ${conf##*/} ]] || die "$f would win"; done
+    if [ ! -e "$keep/sddm" ]; then   # what was at these two places before, kept once
+        rm -rf -- "$keep/before"; mkdir -p "$keep/before"
+        [ ! -d "$theme" ] || cp -a "$theme" "$keep/before/theme"
+        [ ! -f "$conf" ] || cp -a "$conf" "$keep/before/zzz-lumen.conf"
+        touch "$keep/sddm"
+    fi
+    rm -rf -- "${theme%/*}/.lumen.new"; put "$from" "${theme%/*}/.lumen.new"; swap "${theme%/*}/.lumen.new" "$theme"
+    mkdir -p "${conf%/*}"
+    printf '# Lumen login theme. To go back: sudo /usr/local/lib/lumen-login/setup remove\n[General]\nInputMethod=\nGreeterEnvironment=QT_VIRTUALKEYBOARD_DESKTOP_DISABLE=1\n\n[Theme]\nCurrent=lumen\n' > "$conf.new"
+    chmod 644 "$conf.new"; mv "$conf.new" "$conf"
+fi
+
+# greetd, whether it's here yet or not. The file that points at Lumen's goes in last
+mkdir -p "$keep" "${own%/*}"; rm -rf -- "$own.new"
+put "$from" "$own.new/theme"; chmod 755 "$own.new"
+for f in "${parts[@]}"; do install -m "$([[ $f == *.* ]] && echo 644 || echo 755)" "${me[@]}" "$here/$f" "$own.new/$f"; done
+swap "$own.new" "$own"
+install -D -m 644 "${me[@]}" "$here/50-lumen-login.conf" "$drop.new"; mv "$drop.new" "$drop"
+# one that failed before gets another go
+rm -rf -- "$root/run/lumen-login"
+reload

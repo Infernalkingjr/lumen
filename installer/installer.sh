@@ -3,11 +3,13 @@
 #   bash install-lumen.sh           install, or update
 #   bash install-lumen.sh --update  only swap in the new Lumen (what the Update button does)
 #   bash install-lumen.sh --undo    go back to what you had before
+#   bash install-lumen.sh --login     Omarchy: only Lumen's login screen, or again after changing the wallpaper
+#   bash install-lumen.sh --no-login  Omarchy: its own login screen back
 # KDE stays installed: pick it at the bottom left of the login screen.
 main() {
 set -uo pipefail
-self=$(readlink -f "$0"); yes=0; undo=0; update=0
-for a in "$@"; do case $a in --yes) yes=1 ;; --undo) undo=1 ;; --update) update=1 ;; *) echo "Unknown option: $a"; exit 1 ;; esac; done
+self=$(readlink -f "$0"); yes=0; undo=0; update=0; login=
+for a in "$@"; do case $a in --yes) yes=1 ;; --undo) undo=1 ;; --update) update=1 ;; --login) login=on ;; --no-login) login=off ;; *) echo "Unknown option: $a"; exit 1 ;; esac; done
 
 # started with sudo: go on as the person who typed it, Lumen belongs in their home folder
 if [ "$EUID" -eq 0 ]; then
@@ -81,6 +83,9 @@ offer_more() {   # once, and never without someone there to answer
 drop_more() {   # before Lumen's own files go
     local a; for a in pigeon hum; do [ -f "$HOME/.local/share/$a/lumen-version" ] && "$HOME/.local/bin/lumen-more" remove $a </dev/tty; done
     rm -rf -- "$HOME/.local/share/lumen-more" "$HOME/.local/bin/lumen-more"
+    # what the extras changed in other programs goes back to how it was
+    [ -f "$C/quickshell/lumen/extras/dye.py" ] && python3 -I "$C/quickshell/lumen/extras/dye.py" off all >/dev/null 2>&1
+    return 0
 }
 first_look() {
     [ -f "$C/lumen/state.json" ] || jq -n --arg t $theme --arg w "$HOME/Pictures/Wallpapers/aurora.live.png" '{theme: $t, wallpaper: $w, cursor: "lumen"}' > "$C/lumen/state.json"
@@ -100,7 +105,7 @@ update_only() {
     [ -e "$C/hypr/lumen_rice.lua" ] && die "Lumen is here through Rice Bowl. Nothing was changed"
     [ -z "$(pacman -T "${common[@]}")" ] || exit 3
     unpack
-    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/bin/lumen-more .local/bin/lumen-ask .local/bin/lumen-forum .local/bin/lumen-settings .local/bin/lumen-files .local/bin/lumen-sys .local/bin/lumen-lock .local/share/lumen-more .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
+    ours=(.config/quickshell/lumen .config/hypr/lumen_omarchy.lua .local/bin/lumen .local/bin/lumen-do .local/bin/lumen-cursor .local/bin/lumen-update .local/bin/lumen-omarchy .local/bin/lumen-more .local/bin/lumen-ask .local/bin/lumen-forum .local/bin/lumen-settings .local/bin/lumen-files .local/bin/lumen-sys .local/bin/lumen-tools .local/bin/lumen-lock .local/share/lumen-more .local/share/lumen-files .local/bin/lumen-map .local/share/applications/lumen-map.desktop)
     old=$keep/previous; rm -rf -- "${old:?}"; mkdir -p "$old"
     for f in "${ours[@]}"; do [ -e "$HOME/$f" ] && { mkdir -p "$old/$(dirname "$f")"; cp -a "$HOME/$f" "$old/$f" || die "couldn't keep a copy of the old version"; }; done
     onto=0; [ -e "$C/hypr/lumen_omarchy.lua" ] && onto=1
@@ -132,8 +137,10 @@ nice=(poppler ripgrep)
 
 @OMARCHY@
 if [ -d "$om/default/hypr" ] || [ -d "$HOME/.local/share/omarchy/default" ]; then
-    if [ $undo = 1 ]; then omarchy_undo; else omarchy_install; fi
+    if [ -n "$login" ]; then login_only; elif [ $undo = 1 ]; then omarchy_undo; else omarchy_install; fi
 fi
+
+[ -z "$login" ] || die "that's for Omarchy. Here the login screen comes with the rest: bash install-lumen.sh"
 
 mine=(hypr foot quickshell/lumen lumen gtk-3.0/settings.ini gtk-3.0/gtk.css gtk-4.0/gtk.css)
 conf=/etc/sddm.conf.d/zzz-lumen.conf
@@ -155,7 +162,7 @@ if [ $undo = 1 ]; then
         [ -e "$keep/before/$f" ] && mkdir -p "$(dirname "$C/$f")" && cp -a "$keep/before/$f" "$C/$f"
     done
     drop_more
-    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-files,lumen-sys,lumen-lock,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
+    rm -f -- "$HOME"/.local/bin/{lumen,lumen-do,lumen-cursor,lumen-update,lumen-ask,lumen-forum,lumen-settings,lumen-files,lumen-sys,lumen-tools,lumen-lock,lumen-map} "$HOME/.local/share/applications/lumen-map.desktop"; rm -rf -- "$HOME/.local/share/lumen-files"
     icon=$HOME/.local/share/icons/default/index.theme
     grep -qs 'written by `lumen' "$icon" && rm -f -- "$icon"
     mv "$keep" "$keep-undone-$(date +%s)"

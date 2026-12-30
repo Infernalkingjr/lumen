@@ -37,6 +37,17 @@ Singleton {
     }
     readonly property int count: folder.count
 
+    // folders in the folder, for the extra "wallfolders"
+    readonly property var subs: { const l = []; for (let i = 0; i < shelves.count; i++) l.push(shelves.get(i, "fileName")); return l }
+    property int version: 0          // goes up when there are new small pictures
+    FolderListModel { id: shelves; folder: Extras.on("wallfolders") ? "file://" + Lumen.wallDir : ""; showDirs: true; showFiles: false; showDotAndDotDot: false; showHidden: false; sortField: FolderListModel.Name }
+    function addSub(name) { name = name.replace(/[\/\x00-\x1f]/g, " ").trim().replace(/^\.+/, ""); if (name && Extras.on("wallfolders")) Quickshell.execDetached(["mkdir", "-p", "--", Lumen.wallDir + "/" + name]) }
+    // never over one that's there already. The one that's on stays on
+    function move(path, sub) { if (mover.running || !path.startsWith(Lumen.wallDir + "/") || sub && !subs.includes(sub)) return; mover.from = path; mover.to = Lumen.wallDir + "/" + (sub ? sub + "/" : "") + path.split("/").pop(); mover.running = true }
+    Process { id: mover; property string from; property string to; command: ["sh", "-c", '[ ! -e "$2" ] && mv -n -T -- "$1" "$2"', "sh", from, to]; onExited: code => { if (code === 0 && Lumen.wallpaper === from) Lumen.setWallpaper(to); if (code === 0) { Lumen.makeThumbs(); root.makeThumbs(to.slice(Lumen.wallDir.length + 1).split("/").slice(0, -1).join("/")) } } }
+    function makeThumbs(sub) { if (sub) { thumbs.sub = sub; thumbs.running = true } }
+    Process { id: thumbs; property string sub; command: [...Lumen.thumbCommand, Lumen.wallDir + "/" + sub, Lumen.thumbDir + "/" + sub]; onExited: root.version++ }
+
     // the strongest colour of each small picture (read as a JPEG whatever it's called or holds, so a name or a file can't pick another reader). Grey ones go last, light to dark
     function findHues() { if (!finder.running) finder.running = true }
     Process {

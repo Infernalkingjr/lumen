@@ -47,6 +47,10 @@ Item {
             Repeater { model: s.papers.length; Rectangle { required property int index; width: 11; height: 11; radius: 6; color: Qt.darker(s.papers[index], index === s.note.paper ? 1.5 : 1.12); border.width: 1; border.color: "#40000000"; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: s.change({ paper: parent.index }) } } }
         }
         Icon {
+            visible: Extras.on("sharenote") && Forum.on; anchors { right: parent.right; top: parent.top; margins: 8; rightMargin: 32 } name: "send"; size: 15; color: "#90443a20"; opacity: over.hovered && field.text ? 1 : 0
+            MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; enabled: parent.opacity > 0; onClicked: Extras.act("sharenote", field.text) }
+        }
+        Icon {
             anchors { right: parent.right; top: parent.top; margins: 8 } name: "close"; size: 16; color: "#90443a20"; opacity: over.hovered && (s.notes.length > 1 || field.text) ? 1 : 0
             property bool sure: false
             MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; enabled: parent.opacity > 0

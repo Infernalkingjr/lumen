@@ -21,6 +21,19 @@ Rectangle {
     border.width: popup ? 1 : 0
     border.color: n?.urgency === NotificationUrgency.Critical ? Theme.red : Theme.alpha(Theme.text, 0.08)
 
+    // extras: two fingers to the side put it away, and a click anywhere on it does what the app wants a click to do
+    property real slid: 0
+    transform: Translate { x: card.slid }
+    opacity: 1 - Math.min(0.8, Math.abs(slid) / 260)
+    Behavior on slid { enabled: slideBack.running; NumberAnimation { duration: Theme.ms(160) } }
+    Timer { id: slideBack; interval: 260; onTriggered: card.slid = 0 }
+    WheelHandler {
+        enabled: Extras.on("swipeaway") && !!card.n && !card.n.sticky; orientation: Qt.Horizontal; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: e => { const x = card.slid + (e.pixelDelta.x || e.angleDelta.x / 2); slideBack.stop(); card.slid = x; if (Math.abs(x) > 130) { const n = card.n; card.slid = 0; if (n.always) Notifs.dismissPopup(n); else n.dismiss() } else slideBack.restart() }
+    }
+    readonly property var opens: Extras.on("cardopens") && n && !n.plain ? (n.actions ?? []).find(a => a.identifier === "default") ?? null : null
+    MouseArea { anchors.fill: parent; enabled: card.opens !== null; visible: enabled; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.follow(card.n, card.opens) }
+    Dress { kind: "note"; fill: card.color }
     RowLayout {
         id: col
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
@@ -31,6 +44,7 @@ Rectangle {
             implicitWidth: 36; implicitHeight: 36
             readonly property string src: (/^(\/|file:|image:)/.test(card.n?.image ?? "") ? card.n.image : "") || (card.n?.appIcon ? (Quickshell.iconPath(card.n.appIcon, true) || "") : "")
             Rectangle { anchors.fill: parent; radius: Theme.r(10); color: Theme.alpha(Theme.accent, 0.18); visible: pic.src === "" }
+            HoverHandler { id: onPic; enabled: Extras.on("bigpics") && /^(\/|file:|image:)/.test(card.n?.image ?? "") }
             Icon { anchors.centerIn: parent; name: card.n?.symbol || "notifications"; color: card.n?.sticky ? Theme.red : Theme.accent; size: 20; visible: pic.src === "" }
             ClippingRectangle {
                 anchors.fill: parent; radius: Theme.r(10); color: "transparent"; visible: pic.src !== ""
@@ -72,6 +86,24 @@ Rectangle {
                 wrapMode: Text.Wrap; maximumLineCount: 4
                 font.pixelSize: Theme.px(12); color: Theme.subtext; Layout.fillWidth: true
             }
+            Rectangle {     // how far it is (an extra)
+                readonly property real at: Notifs.progress(card.n)
+                visible: at >= 0
+                Layout.fillWidth: true; Layout.topMargin: 5; implicitHeight: 5; radius: 2.5; color: Theme.alpha(Theme.text, 0.12)
+                Rectangle { width: parent.width * Math.max(0, parent.at); height: parent.height; radius: 2.5; color: Theme.accent; Behavior on width { NumberAnimation { duration: Theme.ms(200) } } }
+            }
+            // the picture, big, while the mouse is on it. It stays open while the mouse is on either (an extra)
+            Loader {
+                id: big
+                Layout.fillWidth: true; Layout.topMargin: active ? 6 : 0; visible: active
+                active: onPic.enabled && (onPic.hovered || onBig.hovered)
+                HoverHandler { id: onBig }
+                sourceComponent: ClippingRectangle {
+                    implicitHeight: Math.min(260, whole.sourceSize.width > 0 ? width * whole.sourceSize.height / whole.sourceSize.width : 60)
+                    radius: Theme.r(12); color: Theme.alpha(Theme.text, 0.05)
+                    Image { id: whole; anchors.fill: parent; source: pic.src; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                }
+            }
             Flow {
                 Layout.fillWidth: true; Layout.topMargin: 4
                 spacing: 6
@@ -100,7 +132,7 @@ Rectangle {
                 }
                 Pill { visible: card.answers && !card.typing; icon: "reply"; text: "Reply"; onClicked: Notifs.type(card.n) }
                 Repeater {
-                    model: card.n?.actions ?? []
+                    model: card.opens && card.n ? card.n.actions.filter(a => a !== card.opens) : card.n?.actions ?? []
                     Rectangle {
                         required property var modelData
                         implicitWidth: al.implicitWidth + 22; implicitHeight: 28; radius: Theme.r(14)

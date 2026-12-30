@@ -8,7 +8,9 @@ Shape {
     property bool attached           // from the edge down one side, along, and up the other. Else all the way round, from the top
     property real corner
     property real flare
-    readonly property color tint: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Sys.charging ? Theme.green : Theme.accent
+    property real value: Sys.batteryPct / 100
+    property real start: 0           // where the lit part begins
+    property color tint: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Sys.charging ? Theme.green : Theme.accent
     readonly property real w: width - 1
     readonly property real h: height - 1
     readonly property real f: Math.max(0.01, flare)
@@ -18,5 +20,5 @@ Shape {
     preferredRendererType: Shape.CurveRenderer
     component Way: ShapePath { strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.FlatCap; joinStyle: ShapePath.RoundJoin; PathSvg { path: b.attached ? b.hung : b.round } }
     Way { strokeColor: Theme.alpha(Theme.text, 0.13) }
-    Way { strokeColor: b.tint; trim.end: Math.max(0.01, Math.min(1, Sys.batteryPct / 100)) }
+    Way { strokeColor: b.tint; trim.start: b.start; trim.end: Math.max(0.01, Math.min(1, b.value)) }
 }

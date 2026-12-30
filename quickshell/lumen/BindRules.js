@@ -1,7 +1,7 @@
 .pragma library
 .import "ActionRules.js" as Action
 // Hyprland's shortcuts: reading what `hyprctl binds` says, and telling whether two are the same key.
-const KEY = /^(SUPER \+ )?(CTRL \+ )?(ALT \+ )?(SHIFT \+ )?(code:\d{1,3}|mouse_down|mouse_up)$/;
+const KEY = /^(SUPER \+ )?(CTRL \+ )?(ALT \+ )?(SHIFT \+ )?(code:\d{1,3}|mouse_down|mouse_up|mouse:27\d)$/;
 const BITS = [[64, "SUPER"], [4, "CTRL"], [8, "ALT"], [1, "SHIFT"]];
 // the same key can be written as its name or as its number: all of them become the name on a US keyboard
 const NAMES = { ESCAPE: "Esc", RETURN: "Enter", TAB: "Tab", SPACE: "Space", BACKSPACE: "Backspace", DELETE: "Delete", INSERT: "Insert", HOME: "Home", END: "End", PAGE_UP: "Page Up", PAGE_DOWN: "Page Down", PRIOR: "Page Up", NEXT: "Page Down",

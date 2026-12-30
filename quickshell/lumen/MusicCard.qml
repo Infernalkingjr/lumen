@@ -9,6 +9,8 @@ Rectangle {
     readonly property real length: player?.lengthSupported ? player.length : 0
     property real at: 0
     property bool sleepy: false      // the sleep timer's choices are open
+    property bool queued: false      // what's next is open
+    readonly property bool hums: player !== null && player === Play.hum
     readonly property bool real_: length > 0 && length < 86400
     implicitHeight: in_.implicitHeight + 22
     radius: Theme.r(18); color: Theme.alpha(Theme.text, 0.06); clip: true
@@ -24,6 +26,7 @@ Rectangle {
         anchors.fill: parent; radius: card.radius; color: "transparent"
         Image { anchors.fill: parent; source: card.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 720; opacity: 0.18 }
     }
+    Dress { kind: "note"; fill: card.color }
     ColumnLayout {
         id: in_
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 11 }
@@ -65,6 +68,8 @@ Rectangle {
             Item { Layout.fillWidth: true }
             PillButton { visible: Extras.on("sleeptimer") && Winddown.on; implicitHeight: 28; icon: "bedtime"; text: visible ? Winddown.left : ""; onClicked: Winddown.stop() }
             IconButton { visible: Extras.on("sleeptimer") && !Winddown.on; icon: "bedtime"; active: card.sleepy; onClicked: card.sleepy = !card.sleepy }
+            IconButton { visible: Extras.on("heart") && card.hums && UpNext.can; icon: "favorite"; filled: UpNext.liked; iconColor: UpNext.liked ? Theme.accent : Theme.text; onClicked: UpNext.heart() }
+            IconButton { visible: Extras.on("upnext") && card.hums; icon: "queue_music"; active: card.queued; onClicked: card.queued = !card.queued }
             IconButton { icon: "lyrics"; active: Lyrics.shown; onClicked: { Lyrics.shown = !Lyrics.shown; card.fetchWords() } }
             IconButton { icon: "skip_previous"; onClicked: card.player.previous() }
             IconButton { icon: card.player?.isPlaying ? "pause" : "play_arrow"; active: true; onClicked: card.player.togglePlaying() }
@@ -77,6 +82,7 @@ Rectangle {
             Label { text: "Stop after"; color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.fillWidth: true; Layout.leftMargin: 2 }
             Repeater { model: [15, 30, 60, 0]; PillButton { required property int modelData; implicitHeight: 28; text: modelData ? modelData + "m" : "Song"; onClicked: { Winddown.start(modelData); card.sleepy = false } } }
         }
+        Loader { active: card.queued && card.hums && Extras.on("upnext"); visible: active; Layout.fillWidth: true; sourceComponent: Component { UpNextList {} } }
         ListView {
             id: words
             visible: Lyrics.shown

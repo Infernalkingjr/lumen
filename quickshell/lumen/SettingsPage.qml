@@ -39,11 +39,12 @@ Item {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: ({ look: look, style: style, fonts: fonts, island: island, notifs: notifs, desktop: desktop, system: system, action: action, extras: extras, weird: weird })[page.group] ?? look
+                sourceComponent: ({ look: look, style: style, fonts: fonts, island: island, notifs: notifs, desktop: desktop, system: system, action: action, extras: extras, weird: weird, zen: zen })[page.group] ?? look
             }
         }
     }
 
+    Component { id: zen; ZenPage {} }
     Component {
         id: look
         ColumnLayout {
@@ -65,6 +66,7 @@ Item {
                 SetChips { options: [{ v: "simple", name: "Simple" }, { v: "clock", name: "Big clock" }]; value: Lumen.lockId; onPicked: v => Lumen.setLock(v) }
             }
             SetToggle { key: "animations"; icon: "animation"; title: "Animations"; about: "The island and its menus. Windows keep theirs" }
+            SetChoice { when: Prefs.animations; key: "motion"; icon: "gesture"; title: "Motion"; about: "Smooth: things glide aside for new ones"; options: [{ v: "classic", name: "Classic" }, { v: "smooth", name: "Smooth" }] }
             Item { visible: Lumen.settingsFind !== ""; implicitHeight: 1 }     // an empty layout keeps its old height
         }
     }

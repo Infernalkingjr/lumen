@@ -1,10 +1,19 @@
 .pragma library
 .import "extras/island.js" as Island
+.import "extras/island2.js" as Island2
 .import "extras/music.js" as Music
 .import "extras/windows.js" as Windows
 .import "extras/looks.js" as Looks
+.import "extras/looks2.js" as Looks2
 .import "extras/tools.js" as Tools
+.import "extras/tools2.js" as Tools2
 .import "extras/together.js" as Together
+.import "extras/school.js" as School
+.import "extras/round3.js" as Round3
+.import "extras/round4.js" as Round4
+.import "extras/round5.js" as Round5
+.import "extras/round6.js" as Round6
+.import "extras/round7.js" as Round7
 // Every extra there is, and what its options can be. An extra:
 //   { id, n: [its numbers on the idea list], name, about, icon, group, kind, file, weird, needs, opts }
 //   kind   service: loaded once while it's on · piece: for the bar · widget: on the wallpaper · wall: over the wallpaper, per screen · tool: a window that's opened
@@ -12,11 +21,12 @@
 //   does   [{ id, name, about, icon }]: what the launcher can ask of it while it's on. Its file hears it from Extras.act(id, what)
 //   weird  shown on the "Weird things" page
 //   needs  a program it can't do without
+//   alone  a word: of the ones with the same, only one can be on
 //   opts   [{ key, name, type: "switch" | "choice" | "text" | "number" | "key" | "do" | "app", start, options: [{ v, name }], min, max, about, enter: true (a text that only counts after Enter) }]
 //          key: a shortcut, see HotKey.qml · do: something from the action button's list · app: one of the apps
 //   keys   true: it takes a key that isn't a "key" option, and the settings say when that one is taken
 //   window a service that has a window too: its file shows it while Extras.windows has its id
-const LIST = [].concat(Island.LIST, Music.LIST, Windows.LIST, Looks.LIST, Tools.LIST, Together.LIST);
+const LIST = [].concat(Island.LIST, Island2.LIST, Music.LIST, Windows.LIST, Looks.LIST, Looks2.LIST, Tools.LIST, Tools2.LIST, Together.LIST, School.LIST, Round3.LIST, Round4.LIST, Round5.LIST, Round6.LIST, Round7.LIST);
 const GROUPS = [
     { id: "island", name: "Island", icon: "schedule" }, { id: "bar", name: "Bar pieces", icon: "dashboard_customize" }, { id: "notifs", name: "Notifications", icon: "notifications" },
     { id: "music", name: "Music and sound", icon: "music_note" }, { id: "lock", name: "Lock screen", icon: "lock" }, { id: "windows", name: "Windows", icon: "select_window" },

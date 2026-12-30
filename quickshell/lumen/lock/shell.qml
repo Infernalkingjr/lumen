@@ -34,6 +34,7 @@ ShellRoot {
 
     function key(e) {
         awake();
+        if (writing) { jot(e); return }
         if (phase !== "locked") return;
         const ctrl = e.modifiers & Qt.ControlModifier;
         if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) check();
@@ -45,9 +46,47 @@ ShellRoot {
             typed += e.text;
         }
     }
+    // ---------- a note (the extra "Notes on the lock screen") ----------
+    // Starts only with a click, when no password is half typed, and ends by itself. While it's open every key goes to the note and
+    // none to the password. Nothing that was written before is ever shown here
+    readonly property bool notes: Look.on("locknotes")
+    property bool writing: false
+    property string draft: ""
+    property var jots: []            // this time's, to take one out again if somebody typed the password there after all
+    property string slip: ""
+    property int left: 10            // for each time it's locked
+    property string noted: ""
+    function startNote() { awake(); if (!notes || phase !== "locked" || count || left < 1) return; draft = ""; noted = ""; writing = true; quit.restart() }
+    function endNote(keep) {
+        const t = draft.trim(), draftWas = draft; writing = false; draft = ""; quit.stop(); if (!keep || !t) return;
+        const l = JSON.stringify({ at: Date.now(), text: t }); left--; noted = "Kept. It's there after unlocking"; said.restart(); jots = [...jots, { t: draftWas, l: l }]; pen.line = l; pen.running = true;
+    }
+    function jot(e) {
+        quit.restart();
+        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) endNote(true);
+        else if (e.key === Qt.Key_Escape) endNote(false);
+        else if (e.key === Qt.Key_Backspace) draft = e.modifiers & Qt.ControlModifier ? "" : Array.from(draft).slice(0, -1).join("");
+        else if (!(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && e.text && e.text.charCodeAt(0) >= 32 && e.text.charCodeAt(0) !== 127 && draft.length < 280) draft += e.text;
+    }
+    Timer { id: quit; interval: 15000; onTriggered: root.endNote(false) }
+    Timer { id: said; interval: 4000; onTriggered: root.noted = "" }
+    Process {
+        id: pen
+        property string line
+        command: ["sh", "-c", 'umask 077; d="$HOME/.cache/lumen/lock"; mkdir -p "$d"; [ "$(wc -l 2>/dev/null < "$d/notes" || echo 0)" -ge 50 ] || cat >> "$d/notes"']
+        stdinEnabled: true; onStarted: { write(line + "\n"); line = ""; stdinEnabled = false } onExited: stdinEnabled = true
+    }
+
+    Process {
+        id: rub
+        property string line
+        command: ["sh", "-c", 'umask 077; cd "$HOME/.cache/lumen/lock" || exit; grep -vxF -f - notes > notes.new; mv notes.new notes']
+        stdinEnabled: true; onStarted: { write(line + "\n"); line = ""; stdinEnabled = false }
+    }
+
     function check() {
         if (!typed || phase !== "locked") return;
-        phase = "checking"; note = ""; secret = typed;
+        phase = "checking"; note = ""; secret = typed; slip = jots.find(j => j.t === typed)?.l ?? "";
         if (!pam.start()) broken();
     }
     function no() {
@@ -64,7 +103,7 @@ ShellRoot {
     function other() { Qt.exit(3) }
     function open() {
         if (phase === "open") return;
-        secret = ""; typed = ""; note = ""; phase = "open"; awake(); opening(); leave.start();
+        secret = ""; typed = ""; note = ""; phase = "open"; awake(); opening(); leave.start(); if (slip) { rub.line = slip; rub.running = true } jots = [];
     }
     PamContext {
         id: pam

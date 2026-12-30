@@ -4,7 +4,6 @@ import ".."
 
 Scope {
     id: s
-    property string put: ""              // what this put there, so it only takes back its own
     readonly property string scene: Scenes.current
     readonly property var map: {
         const m = {};
@@ -13,11 +12,10 @@ Scope {
     }
     onSceneChanged: go()
     function go() {
-        if (!Forum.knows("status") || !scene) return;
-        const now = map[scene.toLowerCase()] ?? "", there = Forum.mine.status ?? "";
-        if (now) { if (now !== there) Forum.setMine({ status: now }); put = now; return }
-        if (put && put === there) Forum.setMine({ status: "" });
-        put = "";
+        if (!scene) return;
+        const now = map[scene.toLowerCase()] ?? "";
+        if (now) Forum.lendStatus("scene", now); else Forum.returnStatus("scene");
     }
-    Component.onDestruction: if (!Extras.on("scenestatus") && put && put === Forum.mine.status) Forum.setMine({ status: "" })
+    // Lumen closing isn't turning it off
+    Component.onDestruction: if (!Extras.on("scenestatus")) Forum.returnStatus("scene")
 }

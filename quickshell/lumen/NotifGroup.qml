@@ -10,6 +10,15 @@ ColumnLayout {
     property bool expanded: false
     signal toggled()
     spacing: 6
+    // extra: the pile lies a bit crooked, and falls when everything is cleared
+    readonly property bool cards: Extras.on("cardfall")
+    readonly property bool falling: cards && Notifs.falling
+    transform: [Translate { id: down }, Rotation { id: tilt; origin.x: g.width / 2; origin.y: 40 }]
+    ParallelAnimation {
+        running: g.falling
+        NumberAnimation { target: down; property: "y"; from: 0; to: 420; duration: 600; easing.type: Easing.InQuad }
+        NumberAnimation { target: tilt; property: "angle"; from: 0; to: (g.app.length % 2 ? 1 : -1) * (9 + g.app.length % 7 * 3); duration: 600; easing.type: Easing.InQuad }
+    }
 
     readonly property bool stacked: items.length > 1 && !expanded
     readonly property int peeks: Math.max(0, Math.min(items.length - 1, 2))
@@ -43,14 +52,14 @@ ColumnLayout {
             visible: g.peeks >= 2
             anchors.horizontalCenter: parent.horizontalCenter
             y: top.height - 12 + 16
-            width: top.width - 56; height: 14; radius: Theme.r(7)
+            rotation: g.cards ? 1.6 : 0; width: top.width - 56; height: 14; radius: Theme.r(7)
             color: Qt.tint(Theme.bg, Theme.alpha(Theme.text, 0.04))
         }
         Rectangle {
             visible: g.peeks >= 1
             anchors.horizontalCenter: parent.horizontalCenter
             y: top.height - 12 + 8
-            width: top.width - 28; height: 14; radius: Theme.r(7)
+            rotation: g.cards ? -1.1 : 0; width: top.width - 28; height: 14; radius: Theme.r(7)
             color: Qt.tint(Theme.bg, Theme.alpha(Theme.text, 0.06))
         }
         NotifCard {

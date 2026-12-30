@@ -59,7 +59,7 @@ FocusScope {
     // ---------- the island ----------
     readonly property real cardH: (286 + (dots.height + 22) * typing) * u
     property real typing: lock.count || lock.phase === "checking" || lock.note ? 1 : 0
-    Behavior on typing { NumberAnimation { duration: Look.ms(380); easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+    Behavior on typing { NumberAnimation { duration: Look.ms(420); easing.type: Easing.OutQuint } }
     property real mid: Song.words ? 0.28 : 0.43
     Behavior on mid { NumberAnimation { duration: Look.ms(700); easing.type: Easing.InOutCubic } }
     SystemClock { id: clock; precision: SystemClock.Minutes }
@@ -72,8 +72,15 @@ FocusScope {
         readonly property real pillY: Look.attach ? -Look.bar * 0.4 : 8
         readonly property real pillH: Look.bar + (Look.attach ? Look.bar * 0.4 : 0)
         width: face.mix(pillW, Math.max(520 * face.u, digits.width + 110 * face.u), g); height: Math.max(20, face.mix(pillH, face.cardH, g))
-        x: face.mix(Look.side === "left" ? 12 : Look.side === "right" ? face.width - pillW - 12 : (face.width - pillW) / 2, (face.width - width) / 2, g) + off
-        y: face.mix(Look.bottom ? face.height - pillH - pillY : pillY, face.height * face.mid - face.cardH / 2, g)
+        // arranged by somebody (an extra): never past the edge of the screen, and nothing is ever drawn over the password
+        readonly property var plan: Look.plan.clock ?? null
+        readonly property real size: plan?.s ?? 1
+        z: plan ? 1 : 0; scale: face.mix(1, size, Math.max(0, Math.min(1, g)))
+        readonly property real endX: plan?.x === undefined ? (face.width - width) / 2 : Look.edge(plan.x * face.width, width * size, face.width, 12) + width * (size - 1) / 2
+        readonly property real endY: plan?.y === undefined ? face.height * face.mid - face.cardH / 2 : Look.edge(plan.y * face.height, face.cardH * size, face.height, 12) + face.cardH * (size - 1) / 2
+        readonly property real under: y + height * (1 + size) / 2         // where it ends
+        x: face.mix(Look.side === "left" ? 12 : Look.side === "right" ? face.width - pillW - 12 : (face.width - pillW) / 2, endX, g) + off
+        y: face.mix(Look.bottom ? face.height - pillH - pillY : pillY, endY, g)
         property real off: 0
         SequentialAnimation {
             id: shake
@@ -113,31 +120,45 @@ FocusScope {
         Item {
             id: dots
             width: parent.width; height: 40 * face.u; y: face.cardH - (height + 16 * face.u) * Math.min(1, face.typing); opacity: Math.max(0, face.typing) * Math.max(0, isle.g * 2 - 1)
-            Row {
+            // They're all made once and only shown when it's their turn, so a key changes nothing about the ones before it: those glide aside together
+            Item {
                 id: shapes
-                anchors.centerIn: parent; spacing: 9 * face.u; visible: !face.lock.note
-                add: Transition { NumberAnimation { property: "scale"; from: 0; to: 1; duration: Look.ms(300); easing.type: Easing.OutBack; easing.overshoot: 2.6 } }
-                move: Transition { NumberAnimation { property: "x"; duration: Look.ms(200); easing.type: Easing.OutCubic } }
+                readonly property real step: 23 * face.u
+                readonly property int most: Math.min(row.count, Math.floor((Math.max(520 * face.u, digits.width + 110 * face.u) - 60 * face.u) / step))
+                readonly property int n: Math.min(face.lock.count, most)
+                property real wide: n                    // the row's length, on its way
+                Behavior on wide { SmoothedAnimation { velocity: -1; duration: Look.ms(240) } }
+                anchors.centerIn: parent; width: 1; height: 14 * face.u
+                opacity: face.lock.note ? 0 : 1; Behavior on opacity { NumberAnimation { duration: Look.ms(160) } }
                 Repeater {
-                    model: Math.max(0, Math.min(face.lock.count, Math.floor((isle.width - 60 * face.u) / (23 * face.u))))
+                    id: row
+                    model: 48
                     Rectangle {
                         id: shape
                         required property int index
-                        readonly property int kind: Math.floor(Math.random() * 4)
+                        readonly property bool on: index < shapes.n
+                        property int kind: 0
+                        property int tone: 0
                         property real jump: 0
-                        implicitWidth: 14 * face.u; implicitHeight: 14 * face.u
-                        color: [Look.accent, Look.accent2, Look.text][Math.floor(Math.random() * 3)]
+                        onOnChanged: if (on && scale < 0.05) { kind = Math.floor(Math.random() * 4); tone = Math.floor(Math.random() * 3) }
+                        width: 14 * face.u; height: width
+                        x: (index - (shapes.wide - 1) / 2) * shapes.step - width / 2; y: -jump * 9 * face.u
+                        scale: on ? 1 : 0; opacity: Math.min(1, scale * 1.6); visible: scale > 0
+                        Behavior on scale { NumberAnimation { duration: Look.ms(shape.on ? 280 : 170); easing.type: shape.on ? Easing.OutBack : Easing.OutCubic; easing.overshoot: 1.5 } }
+                        color: [Look.accent, Look.accent2, Look.text][tone]
                         radius: kind === 0 ? width / 2 : kind === 1 ? 3 * face.u : kind === 2 ? 4 * face.u : width / 2
                         rotation: kind === 2 ? 45 : 0
                         bottomRightRadius: kind === 3 ? 2 : radius
-                        transform: Translate { y: -shape.jump * 9 * face.u }
+                        // a wave through the row while it's checked: every round is as long for all of them, so it stays one
                         SequentialAnimation {
-                            running: face.lock.phase === "checking" && !Look.calm; loops: Animation.Infinite; onRunningChanged: if (!running) shape.jump = 0
-                            PauseAnimation { duration: shape.index * 60 }
-                            NumberAnimation { target: shape; property: "jump"; to: 1; duration: 190; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: shape; property: "jump"; to: 0; duration: 190; easing.type: Easing.InQuad }
-                            PauseAnimation { duration: 420 }
+                            id: wave
+                            running: shape.on && face.lock.phase === "checking" && !Look.calm; loops: Animation.Infinite; onRunningChanged: if (running) land.stop(); else land.restart()
+                            PauseAnimation { duration: shape.index * 45 }
+                            NumberAnimation { target: shape; property: "jump"; to: 1; duration: 220; easing.type: Easing.OutSine }
+                            NumberAnimation { target: shape; property: "jump"; to: 0; duration: 260; easing.type: Easing.InOutSine }
+                            PauseAnimation { duration: 260 + Math.max(0, shapes.most - shape.index) * 45 }
                         }
+                        NumberAnimation { id: land; target: shape; property: "jump"; to: 0; duration: Look.ms(160); easing.type: Easing.OutCubic }
                     }
                 }
             }
@@ -156,23 +177,50 @@ FocusScope {
             Text { text: chip.text; textFormat: Text.PlainText; color: Look.text; font.family: Look.font; font.pixelSize: 14 * face.u * Look.fontScale; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter } }
         MouseArea { anchors.fill: parent; enabled: chip.button; cursorShape: Qt.PointingHandCursor; onClicked: chip.clicked() }
     }
-    component Fades: Item { opacity: face.seen ? face.up : 0; visible: opacity > 0; Behavior on opacity { enabled: !come.running; NumberAnimation { duration: Look.ms(500) } } }
+    component Fades: Item {
+        id: fades
+        property string part             // what it's called in Plan.js
+        readonly property var plan: Look.plan[part] ?? null
+        readonly property real size: plan?.s ?? 1
+        transform: [Scale { xScale: fades.size; yScale: fades.size },
+                    Translate { x: fades.plan?.x === undefined ? fades.width * (1 - fades.size) / 2 : Look.edge(fades.plan.x * face.width, fades.width * fades.size, face.width, 8) - fades.x
+                                y: fades.plan?.y === undefined ? fades.height * (1 - fades.size) / 2 : Look.edge(fades.plan.y * face.height, fades.height * fades.size, face.height, 8) - fades.y }]
+        opacity: face.seen ? face.up : 0; visible: opacity > 0 && !fades.plan?.off; Behavior on opacity { enabled: !come.running; NumberAnimation { duration: Look.ms(500) } }
+    }
 
     Fades {
-        anchors.horizontalCenter: parent.horizontalCenter; width: warn.width; height: warn.height; y: isle.y + isle.height + 16 * face.u
+        z: isle.z; width: warn.width; height: warn.height
+        x: isle.plan ? Math.max(8, Math.min(face.width - width - 8, isle.x + (isle.width - width) / 2)) : (face.width - width) / 2
+        y: !isle.plan ? isle.y + isle.height + 16 * face.u : isle.under + 16 * face.u + height > face.height ? isle.y + isle.height * (1 - isle.size) / 2 - height - 16 * face.u : isle.under + 16 * face.u
         Row { id: warn; spacing: 8 * face.u
             Chip { visible: face.lock.caps; icon: "keyboard_capslock"; text: "Caps Lock is on" }
             Chip { visible: face.lock.layout !== "" && face.typing > 0; icon: "keyboard"; text: face.lock.layout; button: true; onClicked: face.lock.nextLayout() } }
     }
     Words {
+        id: words
         u: face.u; anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(parent.width * 0.72, 1250 * face.u); height: 300 * face.u; y: face.height * 0.5
-        opacity: Song.words && !face.opening ? face.up : 0; visible: opacity > 0; Behavior on opacity { enabled: !come.running; NumberAnimation { duration: Look.ms(600) } }
+        readonly property var plan: Look.plan.words ?? null
+        scale: plan?.s ?? 1; transform: Translate { x: words.plan?.x === undefined ? 0 : Look.edge(words.plan.x * face.width, words.width * words.scale, face.width, 8) + words.width * (words.scale - 1) / 2 - words.x
+                                                    y: words.plan?.y === undefined ? 0 : Look.edge(words.plan.y * face.height, words.height * words.scale, face.height, 8) + words.height * (words.scale - 1) / 2 - words.y }
+        opacity: Song.words && !face.opening && !plan?.off ? face.up : 0; visible: opacity > 0; Behavior on opacity { enabled: !come.running; NumberAnimation { duration: Look.ms(600) } }
     }
 
     // ---------- the corners and the song ----------
     Fades {
-        anchors { top: parent.top; right: parent.right; margins: 30 * face.u } width: corner.width; height: corner.height
+        part: "corner"; anchors { top: parent.top; right: parent.right; margins: 30 * face.u } width: corner.width; height: corner.height
         Row { id: corner; spacing: 8 * face.u
+            Chip {
+                id: count
+                // the focus timer. It isn't here at all once it's over
+                readonly property var t: Look.timer
+                readonly property bool set: typeof t.total === "number" && t.total > 0 && (t.paused === true || t.end > Date.now())
+                property int rest: 0
+                function tick() { rest = t.paused ? Math.round(t.left) : Math.max(0, Math.round((t.end - Date.now()) / 1000)) }
+                onSetChanged: tick()
+                Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: count.set && face.seen; onTriggered: count.tick() }
+                visible: set && rest > 0; icon: t.paused ? "pause" : "timer"
+                text: (rest >= 3600 ? Math.floor(rest / 3600) + ":" + String(Math.floor(rest % 3600 / 60)).padStart(2, "0") : Math.floor(rest / 60)) + ":" + String(rest % 60).padStart(2, "0")
+            }
             Chip { visible: Look.info !== ""; text: Look.info }
             Chip {
                 readonly property var bat: UPower.displayDevice
@@ -181,7 +229,7 @@ FocusScope {
             } }
     }
     Fades {
-        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 44 * face.u } width: low.width; height: low.height
+        part: "song"; anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 44 * face.u } width: low.width; height: low.height
         Column {
             id: low; spacing: 16 * face.u
             Rectangle {
@@ -213,7 +261,48 @@ FocusScope {
             Text { visible: text !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: Look.message; textFormat: Text.PlainText; color: Look.text; opacity: 0.85; font.family: Look.font; font.pixelSize: 15 * face.u * Look.fontScale }
         }
     }
+    // weather, what's next and what's left to do (extras). The shell decides what may be read here
+    Fades {
+        part: "cards"; anchors { top: parent.top; left: parent.left; margins: 30 * face.u } width: 250 * face.u; height: cards.height
+        Column {
+            id: cards
+            spacing: 8 * face.u
+            Repeater {
+                model: Look.cards
+                Rectangle {
+                    id: cardBox
+                    required property var modelData
+                    width: 250 * face.u; height: 62 * face.u; radius: Look.r(22 * face.u); color: Qt.rgba(Look.ground.r, Look.ground.g, Look.ground.b, 0.72)
+                    Glyph { id: cg; x: 16 * face.u; anchors.verticalCenter: parent.verticalCenter; name: cardBox.modelData.icon; size: 24 * face.u; color: Look.accent }
+                    Column {
+                        anchors { left: cg.right; leftMargin: 12 * face.u; right: parent.right; rightMargin: 14 * face.u; verticalCenter: parent.verticalCenter }
+                        Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: cardBox.modelData.title; color: Look.text; font.family: Look.font; font.pixelSize: 15 * face.u * Look.fontScale; font.weight: Font.DemiBold }
+                        Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: cardBox.modelData.text; color: Look.subtext; font.family: Look.font; font.pixelSize: 12 * face.u * Look.fontScale }
+                    }
+                }
+            }
+        }
+    }
+    // a note for later. It looks nothing like the password: you read what you type
+    Fades {
+        part: "note"; anchors { left: parent.left; bottom: parent.bottom; margins: 30 * face.u } width: leave.width; height: leave.height
+        Chip { id: leave; visible: face.lock.notes && !face.lock.writing && face.lock.left > 0; icon: face.lock.noted ? "check" : "edit_note"; text: face.lock.noted || "Leave a note"; button: true; onClicked: face.lock.startNote() }
+    }
+    Rectangle {
+        visible: face.lock.writing; z: 2
+        anchors { left: parent.left; bottom: parent.bottom; margins: 30 * face.u } width: 430 * face.u; height: sheet.height + 34 * face.u; radius: Look.r(24 * face.u); color: Look.text
+        Column {
+            id: sheet
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 20 * face.u } spacing: 8 * face.u
+            Text { text: "A note, not the password"; color: Look.ground; font.family: Look.font; font.pixelSize: 15 * face.u * Look.fontScale; font.weight: Font.Bold }
+            Text { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: face.lock.draft + "|"; color: Look.ground; font.family: Look.font; font.pixelSize: 17 * face.u * Look.fontScale }
+            Text { width: parent.width; wrapMode: Text.Wrap; text: "Enter keeps it for the owner, Escape drops it"; color: Look.ground; opacity: 0.65; font.family: Look.font; font.pixelSize: 12 * face.u * Look.fontScale }
+        }
+    }
     // a way out if this one won't take the right password. It stays locked
-    Fades { anchors { right: parent.right; bottom: parent.bottom; margins: 30 * face.u } width: old.width; height: old.height
+    Fades {
+        z: isle.z; width: old.width; height: old.height; x: face.width - width - 30 * face.u
+        // in the other corner when the password is in this one
+        y: isle.plan && isle.under > face.height - height - 40 * face.u && isle.x + isle.width * (1 + isle.size) / 2 > x - 10 * face.u ? 30 * face.u : face.height - height - 30 * face.u
         Chip { id: old; visible: face.lock.fails >= 3; icon: "lock"; text: "Use the plain lock screen"; button: true; onClicked: face.lock.other() } }
 }

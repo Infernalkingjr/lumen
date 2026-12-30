@@ -17,5 +17,6 @@ ColumnLayout {
     }
     Label { visible: !page.searching && page.weird; text: "All off until you turn one on. Nobody else sees them."; color: Theme.subtext; font.pixelSize: Theme.px(12); Layout.leftMargin: 4 }
     Repeater { model: page.searching || page.weird ? page.here : page.here.filter(e => e.group === page.group); ExtraRow { required property var modelData; extra: modelData } }
+    Loader { active: page.weird && !page.searching && Extras.on("hiddenrooms"); visible: active; Layout.fillWidth: true; Layout.topMargin: 14; source: "extras/Rooms.qml" }
     Item { visible: page.searching; implicitHeight: 1 }
 }

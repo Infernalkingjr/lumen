@@ -1,11 +1,11 @@
 #!/bin/bash
 # lumen-do: little actions behind the keybinds (the ones that need more than one command).
 #   webapp URL | record | ocr | screenshot [area|screen] | scale up|down | close-all | clipboard
-#   snap [fullscreen] | record [sound|mic|silent] [area] | qr | color | share clipboard|file|folder|receive
+#   snap [fullscreen] | record [sound|mic|silent] [area|window] | qr | color | share clipboard|file|folder|receive
 #   remind MINUTES TEXT | reminders | forget-reminder UNIT
 #   running (what the shell shows) | idle (start hypridle if it's missing) | night on|off
 #   replay SECONDS sound|mic|silent FPS SCREEN | new-video FOLDER SINCE | read-area | pin-area
-#   clip-line | picture FILE | projects | time | battery | audio-next | qconsole | kbd up|down
+#   clip-line | clip-picture | picture FILE | projects | time | battery | audio-next | qconsole | kbd up|down
 set -u
 
 # Programs are only looked at, and stopped, if they belong to this desktop session.
@@ -52,7 +52,10 @@ record)
         notify "Recording saved" "In Videos/Recordings"
     else
         dir=~/Videos/Recordings; mkdir -p "$dir"
-        if [ "${3:-}" = area ]; then g=$(slurp -f '%wx%h+%x+%y') || exit 0; what=(region -region "$g")
+        if [ "${3:-}" = window ]; then
+            # the windows you can see, to click one
+            g=$(hyprctl clients -j | jq -r --argjson on "$(hyprctl monitors -j | jq '[.[] | .activeWorkspace.id, .specialWorkspace.id]')" '.[] | select(.mapped and (.hidden | not) and (.workspace.id as $w | $on | index($w))) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' | slurp -r -f '%wx%h+%x+%y') || exit 0; what=(region -region "$g")
+        elif [ "${3:-}" = area ]; then g=$(slurp -f '%wx%h+%x+%y') || exit 0; what=(region -region "$g")
         else what=("$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')"); fi
         case "${2:-sound}" in mic) sound=(-a "default_output|default_input") ;; silent) sound=() ;; *) sound=(-a default_output) ;; esac
         notify "Recording started" "Tap the red timer on the island, or press Alt+Print, to stop"
@@ -157,6 +160,13 @@ clip-line)
     [ "${CLIPBOARD_STATE:-}" = data ] || exit 0
     wl-paste --list-types 2>/dev/null | grep -qx 'x-kde-passwordManagerHint' && exit 0
     head -c 20000 | jq -Rsc . ;;
+
+clip-picture)
+    # the same for a copied picture: it's kept in the runtime folder, named after what's in it, and this says where
+    [ "${CLIPBOARD_STATE:-}" = data ] || exit 0
+    wl-paste --list-types 2>/dev/null | grep -qx 'x-kde-passwordManagerHint' && exit 0
+    umask 077; d=$XDG_RUNTIME_DIR/lumen-clips; mkdir -p "$d"; t=$(mktemp "$d/.XXXXXX") || exit 1; head -c 25000001 > "$t"
+    if [ "$(stat -c %s "$t")" -le 25000000 ] && [ "$(head -c 8 "$t" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a ]; then f=$d/$(sha1sum < "$t" | cut -c1-16).png; mv -f "$t" "$f"; echo "$f"; else rm -f "$t"; fi ;;
 
 picture)
     # is this an image the shell can safely open? a real file, 8 MB at most (svg 256 KB), 24 megapixels at most

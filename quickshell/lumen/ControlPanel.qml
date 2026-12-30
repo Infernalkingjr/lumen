@@ -3,10 +3,13 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
 import Quickshell.Services.SystemTray
+import "ZenRules.js" as ZenRules
 
 // Quick settings, music and notifications. Lives inside the island.
 Item {
         id: ov
+        property bool queued: false      // what's next is open
+        readonly property bool hums: UpNext.on && player === Play.hum
         implicitWidth: Math.round(360 * Math.max(1, Prefs.textSize))
         implicitHeight: (page === "" ? col.implicitHeight : sub.item?.implicitHeight ?? 100) + 32
         property string page: ""          // wifi | bluetooth | sound, or the start
@@ -89,6 +92,15 @@ Item {
                     icon: "energy_savings_leaf"; title: "Low power"; on: LowPower.on
                     subtitle: !LowPower.on ? "Off" : LowPower.byItself ? "Until you plug in" : "On"
                     onClicked: LowPower.toggle()
+                }
+                Tile {
+                    visible: Zen.prefs.bar || Zen.on
+                    Layout.fillWidth: true; Layout.columnSpan: 2
+                    tinted: true; tint: ZenRules.GREEN; ink: ZenRules.INK
+                    icon: "spa"; title: Zen.name; on: Zen.on
+                    subtitle: Zen.on ? "On. Click to leave" : "Calm music, no distractions"
+                    more: true; onOpened: if (Zen.on) Lumen.panel = "zen"; else Lumen.openSettings("zen")
+                    onClicked: Zen.toggle()
                 }
             }
 
@@ -187,8 +199,9 @@ Item {
                 }
                 RowLayout {
                     anchors { fill: parent; margins: 10 }
-                    spacing: 12
+                    spacing: ov.hums ? 3 : 12
                     ClippingRectangle {
+                        Layout.rightMargin: ov.hums ? 7 : 0
                         implicitWidth: 44; implicitHeight: 44; radius: Theme.r(9); color: Theme.alpha(Theme.accent, 0.2)
                         Image { anchors.fill: parent; source: ov.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 176 }
                         Icon { anchors.centerIn: parent; name: "music_note"; visible: !(ov.player?.trackArtUrl); color: Theme.accent }
@@ -198,11 +211,15 @@ Item {
                         Label { text: ov.player?.trackTitle || "Nothing playing"; font.weight: Font.DemiBold; Layout.fillWidth: true }
                         Label { text: ov.player?.trackArtist ?? ""; color: Theme.subtext; font.pixelSize: Theme.px(12); Layout.fillWidth: true }
                     }
+                    // extras, for hum's song
+                    IconButton { visible: Extras.on("heart") && ov.hums && UpNext.can; implicitWidth: 28; icon: "favorite"; filled: UpNext.liked; iconColor: UpNext.liked ? Theme.accent : Theme.text; onClicked: UpNext.heart() }
+                    IconButton { visible: Extras.on("upnext") && ov.hums; implicitWidth: 28; icon: "queue_music"; active: ov.queued; onClicked: ov.queued = !ov.queued }
                     IconButton { icon: "skip_previous"; onClicked: ov.player.previous() }
                     IconButton { icon: ov.player?.isPlaying ? "pause" : "play_arrow"; active: true; onClicked: ov.player.togglePlaying() }
                     IconButton { icon: "skip_next"; onClicked: ov.player.next() }
                 }
             }
+            Loader { active: ov.queued && ov.hums && Prefs.original && Extras.on("upnext"); visible: active; Layout.fillWidth: true; sourceComponent: Component { UpNextList {} } }
             MusicCard { Layout.fillWidth: true; player: ov.player; visible: !Prefs.original && ov.player !== null && (ov.player.trackTitle ?? "") !== "" }
 
             // notifications

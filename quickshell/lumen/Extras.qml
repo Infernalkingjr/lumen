@@ -25,7 +25,7 @@ Singleton {
     // an option's value, or what it starts as
     function opt(id, key) { return Rules.value(id, key, saved[id]?.[key]) }
     function put(id, change) { if (!loaded || !get(id)) return; saved = Rules.clean(Object.assign({}, saved, { [id]: Object.assign({}, saved[id], change) })); save.restart() }
-    function setOn(id, v) { put(id, { on: v }); if (!v) shut(id) }
+    function setOn(id, v) { const a = v && get(id)?.alone; if (a) for (const e of list) if (e.alone === a && e.id !== id && on(e.id)) setOn(e.id, false); put(id, { on: v }); if (!v) shut(id) }
     function set(id, key, v) { put(id, { [key]: v }) }
     function open(id) { if ((get(id)?.kind === "tool" || get(id)?.window) && on(id) && !windows.includes(id)) windows = [...windows, id] }
     function shut(id) { windows = windows.filter(w => w !== id) }

@@ -1,13 +1,13 @@
 {
-  "version": "26.5",
+  "version": "27.1",
   "notes": [
-    "Moonrise, a new scene: a gold moon over snowy mountains, with a bar and widgets to match",
-    "Extras: more than 160 small things you can turn on in Settings, Extras. They are all off at first",
-    "Lumen's own lock screen, in Extras, off at first. If it can't start you get the usual one",
-    "Build your own bar: drag the pieces where you want them",
-    "Action button: one key that does what you pick, with a tap and a hold",
-    "Change shortcuts in Settings. It tells you when two are the same",
-    "Fixed: the clock on the island no longer stops between minutes in low power mode",
-    "Fixed: trying a scene goes back on time"
+    "Zen: a calm mode for studying. It hides distracting apps and sites, holds notifications and plays music. Super+Alt+Z, or the green bar in the control panel",
+    "Smooth motion: things glide and make room for each other. Settings, Motion. Classic is still the default",
+    "Lumen's own lock screen: the island turns into the clock. Arrange it how you want. Settings, Extras, Lock screen",
+    "Over 200 new extras: school tools, looks, music and sound, voice typing, signing PDFs, a Minecraft map wallpaper and more. All off until you turn them on in Settings, Extras",
+    "A password prompt on the island for apps that need your password. Off at first",
+    "Status and more with Lumen Forum. The newest parts work once the forum itself is updated",
+    "The phone extras need the new Phone Link app, which isn't out yet",
+    "New: lumen lock in a terminal locks the screen"
   ]
 }

@@ -2,8 +2,10 @@
 """lumen-forum: Lumen's line to the Lumen Forum. Lumen runs this, not you.
   lumen-forum connect      opens the forum in your browser, and connects once you say so there
   lumen-forum disconnect
+  lumen-forum along        JSON lines: plays the song a friend is hearing, at the same second, with mpv and yt-dlp
   lumen-forum run          JSON lines: what happens on the forum goes out, what Lumen wants comes in
 The key it gets is in ~/.local/share/lumen/forum.json, only for you to read. It can chat, vote, write a thread and set the forum's look and your status, nothing else about your account."""
+import glob
 import hashlib
 import hmac
 import http.server
@@ -12,6 +14,8 @@ import os
 import re
 import secrets
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -194,9 +198,48 @@ def wallpaper(t, path):
         subprocess.run(["magick", os.path.abspath(path) + "[0]", "-auto-orient", "-strip", "-resize", "1920x1920>", "-quality", "84", small], check=True, timeout=40, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with open(small, "rb") as f:
             pic = f.read()
+    upload(t, "/api/v1/wall", "file", pic)
+
+
+def upload(t, path, field, data, **form):
     b = secrets.token_hex(16)
-    ask("/api/v1/wall", token=t, wait=60, kind=f"multipart/form-data; boundary={b}",
-        body=f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="w"\r\n\r\n'.encode() + pic + f"\r\n--{b}--\r\n".encode())
+    head = "".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in form.items())
+    return ask(path, token=t, wait=180, kind=f"multipart/form-data; boundary={b}",
+               body=f'{head}--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="w"\r\n\r\n'.encode() + data + f"\r\n--{b}--\r\n".encode())
+
+
+MOST = 20 << 20
+
+
+def link(t, path, hours):
+    """A file behind a link that ends. It goes as it is, so only what somebody picked."""
+    if os.path.isdir(path):
+        raise ValueError("That's a folder. Zip it first")
+    if not os.path.isfile(path):
+        raise ValueError("That file isn't there")
+    if not 0 < os.path.getsize(path) <= MOST:
+        raise ValueError("20 MB at most" if os.path.getsize(path) else "There's nothing in it")
+    with open(path, "rb") as f:
+        return upload(t, "/api/v1/links", "pics", f.read(MOST + 1), name=re.sub(r"[\x00-\x1f\x7f]", " ", os.path.basename(path).encode("utf-8", "replace").decode())[-80:], hours=int(hours))
+
+
+def media(t, j):
+    """A picture, a voice note or a sticker from a chat. The newest 80 stay here."""
+    s, i = str(j.get("sticker") or ""), int(j.get("id") or 0)
+    if s and not re.fullmatch(r"\d{1,9}-\d{1,15}", s, re.A):
+        raise ValueError("What?")
+    name = f"s{s}.webp" if s else f"m{i}.wav" if j.get("kind") == "voice" else f"m{i}.webp"
+    p = os.path.join(SHELF, name)
+    if os.path.exists(p):
+        os.utime(p)
+        return {"path": p}
+    got = fetched(t, f"/api/v1/sticker/{s}" if s else f"/api/v1/media/{i}", name, b"RIFF")
+    for old in sorted(glob.glob(os.path.join(SHELF, "[ms][0-9]*.w*")), key=lambda f: os.path.getmtime(f) if os.path.exists(f) else 0)[:-80]:
+        try:
+            os.unlink(old)
+        except OSError:
+            pass
+    return got
 
 
 skies = {}
@@ -251,16 +294,17 @@ def fetched(t, path, name, starts):
 
 
 # what the extras ask for: the address, and which words go along. Nothing that isn't here can be asked
-ASK = {"search": ("/api/v1/search", "q"), "items": ("/api/v1/items", "kind sort q tag page"), "battle": ("/api/v1/battle", ""), "day": ("/api/v1/day", ""), "plans": ("/api/v1/plans", ""), "week": ("/api/v1/week", "")}
-TELL = {"react": ("/api/v1/react", "what id kind"), "thing": ("/api/v1/things/{}", "vote tick drop come add"), "card": ("/api/v1/chats/{}/card", "card title lines at about"), "doodle": ("/api/v1/chats/{}/doodle", "data"),
-        "me": ("/api/v1/me", "status hours online poke"), "poke": ("/api/v1/poke/{}", ""), "poked": ("/api/v1/pokes/seen", ""), "vote": ("/api/v1/battle", "item"), "planvote": ("/api/v1/plans/{}/vote", ""), "write": ("/api/v1/threads", "in title body")}
+ASK = {"search": ("/api/v1/search", "q"), "items": ("/api/v1/items", "kind sort q tag page"), "battle": ("/api/v1/battle", ""), "day": ("/api/v1/day", ""), "photos": ("/api/v1/wall/{}", ""), "plans": ("/api/v1/plans", ""), "week": ("/api/v1/week", "")}
+TELL = {"react": ("/api/v1/react", "what id kind"), "thing": ("/api/v1/things/{}", "vote tick drop come add next prev slot again"), "card": ("/api/v1/chats/{}/card", "card title lines at about minutes"), "doodle": ("/api/v1/chats/{}/doodle", "data"),
+        "me": ("/api/v1/me", "status hours until online poke"), "poke": ("/api/v1/poke/{}", ""), "poked": ("/api/v1/pokes/seen", ""), "vote": ("/api/v1/battle", "item"), "planvote": ("/api/v1/plans/{}/vote", ""), "write": ("/api/v1/threads", "in title body"),
+        "now": ("/api/v1/now", "game join title artist pos playing"), "hand": ("/api/v1/hand/{}", "kind data"), "handed": ("/api/v1/hands/seen", "id"), "gift": ("/api/v1/gifts/{}/seen", "")}
 
 
 def do(t, j):
     what, i = j.get("do"), int(j.get("id") or 0)
     if what in ASK:
         path, words = ASK[what]
-        return ask(path + "?" + urllib.parse.urlencode({k: str(j[k]) for k in words.split() if k in j}), token=t)
+        return ask(path.format(i) + "?" + urllib.parse.urlencode({k: str(j[k]) for k in words.split() if k in j}), token=t)
     if what in TELL:
         path, words = TELL[what]
         return ask(path.format(i), {k: str(j[k]) for k in words.split() if k in j}, t)
@@ -281,6 +325,13 @@ def do(t, j):
         return ask(f"/api/v1/chats/{i}/delete", {"id": int(j["message"])}, t)
     if what == "start":
         return ask("/api/v1/chats", {"name": str(j.get("name", "")), **{f"p{int(p)}": "1" for p in j["people"]}}, t)
+    if what == "link":
+        return link(t, str(j["path"]), j.get("hours") or 24)
+    if what == "media":
+        return media(t, j)
+    if what == "to":             # a message to one person
+        c = ask("/api/v1/chats", {"name": "", f"p{i}": "1"}, t)["id"]
+        return {**ask(f"/api/v1/chats/{c}/say", {"body": str(j["text"])}, t), "chat": c}
     if what == "look":
         c, wall = sky(still(str(j["from"]))) if j.get("from") else [], str(j.get("wall") or "")
         look = json.dumps({**j["look"], **({"sky": c} if c else {})}, sort_keys=True)
@@ -329,9 +380,115 @@ def run():
             threading.Thread(target=one, args=(j,), daemon=True).start()
 
 
+# ---------- the same song as a friend ----------
+class Mpv:
+    """mpv without a window, asked over its socket. Nothing of the user's mpv is loaded, so it doesn't show up as a player here either."""
+    def __init__(self):
+        self.dir = tempfile.mkdtemp(prefix="lumen-along-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+        self.p = subprocess.Popen(["mpv", "--no-config", "--load-scripts=no", "--no-video", "--no-terminal", "--idle=yes", "--pause", "--ytdl=yes", "--ytdl-format=bestaudio/best", "--input-ipc-server=" + self.dir + "/s"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.s, self.n, self.had = socket.socket(socket.AF_UNIX), 0, b""
+        self.s.settimeout(5)
+        for _ in range(50):
+            try:
+                self.s.connect(self.dir + "/s")
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.end()
+        raise OSError("mpv didn't start")
+
+    def ask(self, *c):
+        self.n += 1
+        self.s.sendall(json.dumps({"command": c, "request_id": self.n}).encode() + b"\n")
+        while True:
+            while b"\n" not in self.had:
+                more = self.s.recv(65536)
+                if not more:
+                    raise OSError("mpv is gone")
+                self.had += more
+            l, self.had = self.had.split(b"\n", 1)
+            j = json.loads(l)
+            if j.get("request_id") == self.n and "error" in j:
+                return j.get("data") if j["error"] == "success" else None
+
+    def end(self):
+        self.p.terminate()
+        try:
+            self.p.wait(3)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def along():
+    """In: {"title", "artist", "start": when it began, on this computer's clock, "pos", "playing"}. It ends when nothing more can come in."""
+    want, more = {}, threading.Condition()
+
+    def hear():
+        for l in sys.stdin:
+            try:
+                j = json.loads(l)
+                j = {"what": f"{j['title']} {j.get('artist') or ''}".strip()[:240], "start": float(j["start"]), "pos": float(j["pos"]), "playing": j["playing"] is True}
+            except (ValueError, KeyError, TypeError):
+                continue
+            with more:
+                want.clear()
+                want.update(j, new=True)
+                more.notify()
+        with more:
+            want["end"] = True
+            more.notify()
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit())          # so mpv ends with it
+    threading.Thread(target=hear, daemon=True).start()
+    m, on, since, ready = None, None, 0, False
+    try:
+        m = Mpv()
+        while True:
+            with more:
+                if not want.pop("new", False) and "end" not in want:
+                    more.wait(0.3 if on and not ready else 4)
+                    want.pop("new", False)
+                w = dict(want)
+            if "end" in w:
+                return
+            if not w:
+                continue
+            if w["what"] != on:
+                on, since, ready = w["what"], time.monotonic(), False
+                m.ask("set_property", "pause", True)
+                m.ask("loadfile", "ytdl://ytsearch1:" + on)
+                tell(state="looking")
+                time.sleep(0.2)
+            long_ = m.ask("get_property", "duration")
+            if not ready:
+                if m.ask("get_property", "seekable") and long_:
+                    ready = True
+                elif time.monotonic() - since > 45 or m.ask("get_property", "idle-active") and time.monotonic() - since > 3:
+                    tell(state="none")
+                    on_, on = on, None
+                    with more:
+                        while want.get("what") == on_ and "end" not in want:
+                            more.wait(5)
+                    continue
+                else:
+                    continue
+                tell(state="playing", name=str(m.ask("get_property", "media-title") or "")[:200])
+            at = time.time() - w["start"] if w["playing"] else w["pos"]
+            here = m.ask("get_property", "time-pos") or 0
+            if at < (long_ or 0) and abs(here - at) > 0.6:
+                m.ask("seek", at, "absolute+exact")
+            m.ask("set_property", "pause", not w["playing"] or at >= (long_ or 0))
+    except (OSError, ValueError):
+        tell(state="off")
+    finally:
+        if m:
+            m.end()
+
+
 if __name__ == "__main__":
     try:
-        {"connect": connect, "disconnect": disconnect, "run": run}[sys.argv[1] if len(sys.argv) == 2 else ""]()
+        {"connect": connect, "disconnect": disconnect, "run": run, "along": along}[sys.argv[1] if len(sys.argv) == 2 else ""]()
     except KeyError:
         sys.exit(__doc__)
     except (BrokenPipeError, KeyboardInterrupt):

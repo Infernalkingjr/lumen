@@ -23,10 +23,15 @@ Singleton {
     property var friends: []             // people who follow each other: { id, name, online, status, poke }
     property var pokes: []
     property var mine: ({})              // { status, until, online, poke }: what others see of you
+    property var doing: ({})             // what everybody says they're doing: name -> words
+    readonly property var statuses: ["Studying", "In Zen", "In class", "Doing homework", "Gaming", "Busy", "Away", "Asleep"]
+    property var rooms: []               // rounds of studying in your chats: { id, title, at, minutes, chat, who, mine }
+    property var hands: []               // what friends handed over: { id, by, from, kind, data }
+    property var gifts: []               // surprises for today
     property var soon: []                // days and events in your chats
     readonly property var signs: ({ up: "thumb_up", heart: "favorite", laugh: "sentiment_very_satisfied", sad: "sentiment_dissatisfied", done: "check" })
     function knows(what) { return on && can.includes(what) }
-    readonly property int unread: on ? chats.reduce((n, c) => n + (c.kind === "all" ? 0 : c.fresh), 0) : 0
+    readonly property int unread: on && !Zen.chatsOff ? chats.reduce((n, c) => n + (c.kind === "all" ? 0 : c.fresh), 0) : 0
 
     // ---------- what's open: { what: "chat" | "thread", id } ----------
     property var at: null
@@ -91,14 +96,14 @@ Singleton {
     }
     Timer { id: again; interval: 5000; onTriggered: line.running = true }
     function hear(j) {
-        if (j.off) { on = false; can = []; friends = []; pokes = []; mine = {}; soon = []; me = ""; chats = []; threads = []; at = null; open = null; known = null; return }
+        if (j.off) { on = false; can = []; friends = []; pokes = []; mine = {}; doing = {}; soon = []; rooms = []; hands = []; gifts = []; me = ""; chats = []; threads = []; at = null; open = null; known = null; return }
         if (j.down !== undefined) { down = j.down; return }
         if (j.faces) { faces = j.faces; return }
         if (j.answer) { const f = waiting[j.n]; delete waiting[j.n]; if (f) f(j.answer); return }
         if (!j.feed) return;
         const first = !on; on = true; down = false;
         const before = JSON.stringify(at?.what === "chat" ? chats.find(c => c.id === at.id) : threads.find(t => t.id === at?.id));
-        can = j.feed.can ?? []; friends = j.feed.friends ?? []; pokes = j.feed.pokes ?? []; mine = j.feed.mine ?? {}; soon = j.feed.soon ?? [];
+        can = j.feed.can ?? []; friends = j.feed.friends ?? []; pokes = j.feed.pokes ?? []; mine = j.feed.mine ?? {}; doing = j.feed.doing ?? {}; soon = j.feed.soon ?? []; rooms = j.feed.rooms ?? []; hands = j.feed.hands ?? []; gifts = j.feed.gifts ?? [];
         me = j.feed.me; chats = j.feed.chats; threads = j.feed.threads; calls = j.feed.calls;
         news();
         if (first) match.restart();
@@ -108,6 +113,57 @@ Singleton {
     // something small, and then the open chat again
     function act(what) { send(what, a => { if (a.error) error = a.error; else load() }) }
     function setMine(o) { send(Object.assign({ do: "me" }, o, ...["online", "poke"].filter(k => k in o).map(k => ({ [k]: o[k] ? 1 : 0 }))), a => { if (a.error) console.warn("lumen: forum:", a.error); else mine = Object.assign({}, mine, o) }) }
+    // ---------- a status for a while ----------
+    // lendStatus("zen", "In Zen") puts one there, returnStatus("zen") puts the one from before back, with the time it had left.
+    // One that was changed by hand in between stays. Kept in a file, so it still works after a restart, and without internet it waits.
+    property var late: []                // given back while the forum wasn't there
+    property var lent: []                // { who, put, before: { status, until } or null while it isn't there yet }, the newest last
+    FileView {
+        id: lentFile
+        path: Lumen.home + "/.config/lumen/status.json"
+        printErrors: false; blockLoading: true; watchChanges: false
+        onLoaded: { try { const l = JSON.parse(text()); root.lent = Array.isArray(l) ? l.filter(e => e && typeof e.who === "string" && typeof e.put === "string").slice(0, 8) : [] } catch (e) { root.lent = [] } }
+    }
+    function keepLent(l) { lent = l; lentFile.setText(JSON.stringify(l) + "\n") }
+    function putStatus(s, until) {
+        const over = until > 0 && until * 1000 <= Date.now();
+        const o = { status: over ? "" : s, until: over ? 0 : until || 0 };
+        mine = Object.assign({}, mine, o);
+        send(Object.assign({ do: "me", status: o.status }, knows("until") ? { until: o.until } : {}), a => { if (a.error) console.warn("lumen: forum:", a.error) });
+    }
+    readonly property bool canStatus: knows("status")
+    onCanStatusChanged: if (canStatus) { const l = late; late = []; for (const w of l) returnStatus(w); putLent() }
+    function putLent() {
+        if (!canStatus || !lent.some(e => !e.before)) return;
+        const l = lent.map(e => {
+            if (e.before) return e;
+            const before = { status: mine.status ?? "", until: mine.until ?? 0 };
+            putStatus(e.put, 0);
+            return { who: e.who, put: e.put, before: before };
+        });
+        keepLent(l);
+    }
+    function lendStatus(who, text) {
+        const had = lent.find(e => e.who === who);
+        if (had) {
+            if (had.put === text) return;
+            if (had.before && canStatus && mine.status === had.put && lent[lent.length - 1] === had) putStatus(text, 0);
+            keepLent(lent.map(e => e === had ? { who: who, put: text, before: e.before } : e));
+            return;
+        }
+        keepLent([...lent, { who: who, put: text, before: null }]);
+        putLent();
+    }
+    function returnStatus(who) {
+        const i = lent.findIndex(e => e.who === who);
+        if (i < 0) return;
+        if (lent[i].before && !canStatus) { late = [...late, who]; return }          // once the forum is there again
+        const e = lent[i], next = lent[i + 1], l = lent.filter(x => x !== e);
+        if (e.before && next?.before && next.before.status === e.put) l[i] = Object.assign({}, next, { before: e.before });          // somebody else's is on top of it
+        else if (e.before && !next && mine.status === e.put) putStatus(e.before.status, e.before.until);
+        keepLent(l);
+    }
+
     // a card of its own in the island: { title, text, icon, image, button, run }
     function tell(o) { const n = plainC.createObject(root, { id: "forum:" + (o.key ?? o.title), summary: o.title, appName: o.app ?? "Forum", body: o.text ?? "", image: o.image ?? "", symbol: o.icon ?? "forum", button: o.button ?? "", run: o.run ?? null }); told = [...told, n]; Notifs.pop(n); return n }
     property var told: []
@@ -171,7 +227,7 @@ Singleton {
             now[c.id] = c.message?.id ?? 0;
             if (c.fresh === 0) for (const n of notes.filter(n => n.chat === c.id)) n.dismiss();
             if (!was || c.kind === "all" || !c.message || c.message.own || c.message.id <= (was[c.id] ?? 0) || c.fresh === 0) continue;
-            if (!Prefs.forumNotes || (seen && at?.what === "chat" && at.id === c.id)) continue;
+            if (!Prefs.forumNotes || Zen.chatsOff || (seen && at?.what === "chat" && at.id === c.id)) continue;
             for (const n of notes.filter(n => n.chat === c.id)) n.dismiss();
             const n = noteC.createObject(root, { chat: c.id, id: "forum:" + c.message.id, summary: c.kind === "dm" ? c.message.by : c.message.by + " in " + c.name, body: c.message.text, image: faces[c.message.by] ?? "" });
             notes = [...notes, n];
@@ -211,7 +267,9 @@ Singleton {
     }
     function when(t) { const d = new Date(t * 1000), today = d.toDateString() === new Date().toDateString(); return (today ? "" : Qt.formatDate(d, "d MMM") + ", ") + Theme.time(d) }
     function command(what, arg) {
-        if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down, can: can, friends: friends, pokes: pokes, mine: mine, soon: soon, told: told.map(n => n.summary + ": " + n.body) });
+        if (what === "lend") { const i = arg.indexOf(":"); if (i > 0) lendStatus(arg.slice(0, i), arg.slice(i + 1).slice(0, 40)); return "" }          // "zen:In Zen"
+        if (what === "return") { returnStatus(arg); return "" }
+        if (what === "state") return JSON.stringify({ on: on, me: me, unread: unread, chats: chats, threads: threads.length, list: threads, at: at, open: open, error: error, notes: notes.map(n => n.summary + ": " + n.body), look: look, down: down, can: can, friends: friends, pokes: pokes, mine: mine, soon: soon, rooms: rooms, hands: hands, gifts: gifts, told: told.map(n => n.summary + ": " + n.body) });
         if (what === "chat" || what === "thread") show(what, Number(arg)); else if (what === "say") say(arg, () => {}); else if (what === "draw") say(arg, () => {}, true); else if (what === "connect") connect(); else if (what === "disconnect") disconnect();
         else if (what === "window") windowOpen = !windowOpen; else if (what === "tab") tab = arg; else return "what?";
         return "ok";

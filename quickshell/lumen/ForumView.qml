@@ -6,6 +6,7 @@ import QtQuick.Controls.Basic as C
 Item {
     id: root
     property bool inWindow: false
+    property bool stating: false         // picking a status, where the open chat is
     property var picked: []              // for a new chat
     implicitHeight: door.implicitHeight
     Component.onCompleted: { Forum.views++; if (Forum.on && !Forum.at && Forum.chats.length) { const c = Forum.chats.find(c => c.kind !== "all" && c.fresh > 0) ?? Forum.chats[0]; Forum.show("chat", c.id) } box.forceActiveFocus() }
@@ -14,7 +15,7 @@ Item {
     readonly property string place: Forum.at ? Forum.at.what + Forum.at.id : ""
     property string drafted: ""
     function keepDraft() { if (drafted) Forum.drafts[drafted] = box.text }
-    onPlaceChanged: { adding = false; keepDraft(); drafted = place; box.text = Forum.drafts[place] ?? ""; box.forceActiveFocus() }
+    onPlaceChanged: { adding = false; stating = false; keepDraft(); drafted = place; box.text = Forum.drafts[place] ?? ""; box.forceActiveFocus() }
 
     MouseArea { anchors.fill: parent }   // or a click on one of the signs also reaches what's behind the island, and that closes it
 
@@ -129,7 +130,7 @@ Item {
                 delegate: Row_ {
                     id: cr
                     required property var modelData
-                    title: modelData.name; fresh: modelData.fresh > 0; sel: Forum.at?.what === "chat" && Forum.at.id === modelData.id
+                    title: modelData.name + (modelData.kind === "dm" && Forum.doing[modelData.name] ? " · " + Forum.doing[modelData.name] : ""); fresh: modelData.fresh > 0; sel: Forum.at?.what === "chat" && Forum.at.id === modelData.id
                     about: modelData.message ? (modelData.message.own ? "You: " : modelData.kind === "dm" ? "" : modelData.message.by + ": ") + modelData.message.text.replace(/\s+/g, " ") : "Nothing yet"
                     onClicked: Forum.show("chat", modelData.id)
                     ForumFace { name: cr.modelData.name; symbol: cr.modelData.kind === "dm" ? "" : "group" }
@@ -169,12 +170,24 @@ Item {
                 }
             }
             PillButton { visible: Forum.tab === "new"; enabled: root.picked.length > 0; primary: true; text: root.picked.length > 1 ? "Start group" : "Message"; onClicked: { Forum.start(root.picked, root.picked.length > 1 ? groupName.text : ""); groupName.text = "" } }
+            // what you're doing, for the others
+            PillButton { visible: Forum.knows("status") && Forum.tab !== "new"; Layout.maximumWidth: 236; icon: root.stating ? "close" : "mood"; text: root.stating ? "Close" : Forum.mine.status || "Set a status"; onClicked: root.stating = !root.stating }
         }
 
         // ---------- the open one ----------
         Rectangle {
             Layout.fillWidth: true; Layout.fillHeight: true; radius: Theme.r(18); color: Theme.alpha(Theme.text, 0.04); clip: true
+            Loader {
+                active: root.stating; visible: active
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+                sourceComponent: ColumnLayout {
+                    spacing: 10
+                    Label { text: "Your status"; font.pixelSize: Theme.px(16); font.weight: Font.Bold }
+                    ForumStatus { Layout.fillWidth: true; onDone: root.stating = false }
+                }
+            }
             ColumnLayout {
+                visible: !root.stating
                 anchors { fill: parent; margins: 12 }
                 spacing: 8
                 RowLayout {
@@ -216,7 +229,7 @@ Item {
                             id: bub
                             y: m.again ? 0 : 6
                             x: m.own ? m.width - width - 8 : 38
-                            width: flow.chat ? Math.min(Math.max(words.visible ? words.implicitWidth : 0, m.cards.length ? 230 : 0, m.thing ? 300 : 0, m.got.length * 48, who.visible ? who.implicitWidth : 0) + 24, root.rich ? m.width - 210 : m.width * 0.76) : m.width - 48
+                            width: flow.chat ? Math.min(Math.max(words.visible ? words.implicitWidth : 0, m.cards.length ? 230 : 0, m.thing ? (m.thing.kind === "sticker" ? 110 : 300) : 0, m.got.length * 48, who.visible ? who.implicitWidth : 0) + 24, root.rich ? m.width - 210 : m.width * 0.76) : m.width - 48
                             height: col.implicitHeight + 14; radius: Theme.r(14)
                             color: m.own && !m.thing ? Theme.accent : Theme.alpha(Theme.text, 0.08)
                             border.width: m.answer ? 2 : 0; border.color: Theme.green

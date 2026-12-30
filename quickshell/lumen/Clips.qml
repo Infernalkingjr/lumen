@@ -11,7 +11,37 @@ Singleton {
     id: root
     property var items: []
     function forget(text) { items = items.filter(t => t !== text) }
-    function clear() { items = [] }
+    function clear() { items = []; for (const p of pictures) drop(p) }
+
+    // ---------- the extra "Pictures you copied": the last ones, found by the words in them. In the runtime folder, gone with it ----------
+    readonly property bool pics: Extras.on("clippics")
+    property var pictures: []        // { file, text, at }, the newest first
+    onPicsChanged: if (!pics) for (const p of pictures) drop(p)
+    function drop(p) { pictures = pictures.filter(o => o !== p); Quickshell.execDetached(["rm", "-f", "--", p.file]) }
+    function copyPicture(p) { Quickshell.execDetached(["sh", "-c", 'wl-copy -t image/png < "$1"', "sh", p.file]) }
+    function clock(at) { return Theme.time(new Date(at)) }
+    Process {
+        running: root.pics
+        command: ["wl-paste", "--type", "image/png", "--watch", Lumen.home + "/.local/bin/lumen-do", "clip-picture"]
+        stdout: SplitParser {
+            onRead: f => {
+                const w = Hyprland.activeToplevel; if (!/^\/.*\/lumen-clips\/\w+\.png$/.test(f)) return;
+                if (Rules.secret("x", w?.wayland?.appId ?? "", w?.title ?? "")) { Quickshell.execDetached(["rm", "-f", "--", f]); return }
+                const had = root.pictures.find(p => p.file === f), all = [{ file: f, text: had?.text ?? "", at: Date.now() }, ...root.pictures.filter(p => p !== had)];
+                root.pictures = all; for (const p of all.slice(20)) root.drop(p);
+                if (!had) { root.unread = [...root.unread, f]; root.readNext() }
+            }
+        }
+    }
+    property var unread: []
+    function readNext() { if (reader.running || !unread.length) return; reader.file = unread[0]; unread = unread.slice(1); reader.running = true }
+    Process {
+        id: reader
+        property string file
+        command: [Lumen.home + "/.local/bin/lumen-tools", "read", file]
+        stdout: StdioCollector { id: said }
+        onExited: { let t = ""; try { t = JSON.parse(said.text).text ?? "" } catch (e) {} root.pictures = root.pictures.map(p => p.file === file ? Object.assign({}, p, { text: t }) : p); Qt.callLater(root.readNext) }
+    }
 
     Process {
         id: watch

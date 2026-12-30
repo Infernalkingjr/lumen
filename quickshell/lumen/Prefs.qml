@@ -12,8 +12,9 @@ Singleton {
     readonly property var all: Rules.all(saved)
 
     readonly property bool animations: all.animations
+    readonly property string motion: all.motion
     readonly property real textSize: all.textSize
-    readonly property real opacity: Extras.on("contrast") || Extras.on("win98") ? 1 : Extras.on("glassy") ? Math.min(0.58, all.opacity) : all.opacity
+    readonly property real opacity: Extras.on("contrast") || Extras.on("win98") || Theme.style ? 1 : Extras.on("glassy") ? Math.min(0.58, all.opacity) : all.opacity
     readonly property bool clock12: all.clock12
     readonly property bool date: all.date
     readonly property bool workspaces: all.workspaces
@@ -36,11 +37,11 @@ Singleton {
     readonly property bool original: all.original
     readonly property string place: all.place
     readonly property string side: all.side
-    readonly property bool attach: all.attach
-    readonly property string corners: Extras.on("win98") ? "square" : all.corners
+    readonly property bool attach: Theme.wears.attach ?? all.attach
+    readonly property string corners: Extras.on("win98") ? "square" : Theme.wears.corners ?? all.corners
     readonly property int barSize: all.barSize
     readonly property string ink: all.ink
-    readonly property bool edge: all.edge
+    readonly property bool edge: all.edge && !Theme.style
     readonly property string info: all.info
     readonly property string spaces: all.spaces
     readonly property bool seconds: all.seconds

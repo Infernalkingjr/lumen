@@ -8,10 +8,10 @@ SetRow {
     required property var extra
     readonly property bool on: extra.kind === "widget" ? Desktop.isOn(extra.id) : extra.kind === "piece" ? Prefs.pieces.includes("x." + extra.id) : Extras.on(extra.id)
     property bool missing: false
-    icon: extra.icon; title: extra.name; about: missing ? "Needs " + extra.needs + ", which isn't installed" : on && extra.keys && Binds.note(extra.id) || extra.about
+    icon: extra.icon; title: extra.name; about: missing ? "Needs " + extra.needs + ", which isn't installed" : on && extra.keys && Binds.note(extra.id) || on && extra.id === "password" && Prompt.aside && "Another program shows it already. Lumen waits until that one is gone" || extra.about
     where: "extras " + (extra.weird ? "weird " : "") + (Extras.groups.find(g => g.id === extra.group)?.name ?? "")
     Process { running: !!row.extra.needs; command: ["sh", "-c", "command -v \"$1\" >/dev/null", "sh", row.extra.needs ?? ""]; onExited: code => row.missing = code !== 0 }
-    PillButton { visible: row.on && (row.extra.kind === "tool" || row.extra.window === true); text: row.extra.window ? "Set up" : "Open"; onClicked: Extras.toggle(row.extra.id) }
+    PillButton { visible: row.on && (row.extra.kind === "tool" || row.extra.window === true); text: row.extra.window ? row.extra.button ?? "Set up" : "Open"; onClicked: Extras.toggle(row.extra.id) }
     Label { visible: row.extra.kind === "piece"; text: row.on ? "On the bar" : "Add it under Island"; color: Theme.subtext; font.pixelSize: Theme.px(11) }
     Switch {
         visible: row.extra.kind !== "piece"; enabled: row.on || !row.missing

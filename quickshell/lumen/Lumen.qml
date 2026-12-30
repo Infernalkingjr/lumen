@@ -13,7 +13,7 @@ Singleton {
     readonly property string wallDir: home + "/Pictures/Wallpapers"
     readonly property string thumbDir: home + "/.cache/lumen/thumbs"
 
-    property string panel: ""          // launcher | studio | control | power | overview | scenes | ask | forum | switcher | whatsnew | welcome | ""
+    property string panel: ""          // launcher | studio | control | power | overview | scenes | ask | forum | zen | switcher | whatsnew | welcome | ""
     property string launcherStart: ""  // what the launcher opens with: ";" clipboard, ":" emoji
     property string launcherMenu: ""   // or a short list instead of apps: capture | record | share | reminder | task | project | focus
     property string studioTab: "themes" // themes | walls | widgets | discover | apps | settings | keys
@@ -151,10 +151,10 @@ Singleton {
         }
     }
     // Small JPEG previews for the wallpaper grid (big PNGs are slow to decode).
+    readonly property var thumbCommand: ["bash", "-c", "mkdir -p \"$2\"; for f in \"$1\"/*; do case \"${f,,}\" in *.jpg|*.jpeg|*.png|*.webp|*.bmp|*.gif) t=\"$2/${f##*/}.jpg\"; [ -e \"$t\" ] || magick \"$f[0]\" -thumbnail 480x270^ -gravity center -extent 480x270 -quality 85 \"$t\";; *.mp4|*.webm|*.mkv|*.mov|*.m4v) t=\"$2/${f##*/}.jpg\"; [ -e \"$t\" ] || ffmpeg -loglevel error -y -ss 1 -i \"$f\" -frames:v 1 -vf \"scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -q:v 3 \"$t\" </dev/null;; esac; done", "thumbs"]      // and then from where, and where to
     Process {
         id: thumbProc
-        command: ["bash", "-c", "mkdir -p \"$2\"; for f in \"$1\"/*; do case \"${f,,}\" in *.jpg|*.jpeg|*.png|*.webp|*.bmp|*.gif) t=\"$2/${f##*/}.jpg\"; [ -e \"$t\" ] || magick \"$f[0]\" -thumbnail 480x270^ -gravity center -extent 480x270 -quality 85 \"$t\";; *.mp4|*.webm|*.mkv|*.mov|*.m4v) t=\"$2/${f##*/}.jpg\"; [ -e \"$t\" ] || ffmpeg -loglevel error -y -ss 1 -i \"$f\" -frames:v 1 -vf \"scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -q:v 3 \"$t\" </dev/null;; esac; done",
-            "thumbs", root.wallDir, root.thumbDir]
+        command: [...root.thumbCommand, root.wallDir, root.thumbDir]
         onExited: root.thumbsVersion++
     }
     Component.onCompleted: makeThumbs()

@@ -14,7 +14,14 @@ ColumnLayout {
     readonly property bool hides: Extras.on("wallnever")
     readonly property bool sorts: Extras.on("wallsort")
     readonly property bool each: Extras.on("wallscreens")
-    readonly property bool picky: hides || sorts
+    readonly property bool shelves: Extras.on("wallfolders")
+    property string sub: ""          // the folder that's open, "" is the one with all of them in it
+    property string mover: ""        // the one that's being put in another folder
+    readonly property string dir: Lumen.wallDir + (shelves && sub ? "/" + sub : "")
+    readonly property bool picky: (hides || sorts) && !(shelves && sub)
+    onShelvesChanged: sub = ""
+    onSubChanged: { mover = ""; if (sub) Walls.makeThumbs(sub) }
+    Connections { target: page.shelves ? Walls : null; function onSubsChanged() { if (page.sub && !Walls.subs.includes(page.sub)) page.sub = "" } }
     property bool rainbow: false
     property bool away: false        // looking at the hidden ones
     property string screen: ""       // the one a click is for, "" is all of them
@@ -40,17 +47,17 @@ ColumnLayout {
             spacing: 2
             Layout.fillWidth: true
             Label { text: "Wallpapers"; font.pixelSize: Theme.px(17); font.weight: Font.Bold }
-            Label { text: folder.count + " in ~/Pictures/Wallpapers · " + (page.away ? "click one to bring it back" : page.hides ? "right-click one to hide or delete it" : "right-click one to delete it"); color: Theme.subtext; font.pixelSize: Theme.px(12) }
+            Label { text: folder.count + " in ~/Pictures/Wallpapers" + (page.shelves && page.sub ? "/" + page.sub : "") + " · " + (page.away ? "click one to bring it back" : page.shelves ? "right-click one to move or delete it" : page.hides ? "right-click one to hide or delete it" : "right-click one to delete it"); color: Theme.subtext; font.pixelSize: Theme.px(12) }
         }
         IconButton { visible: page.sorts; icon: "palette"; iconColor: page.rainbow ? Theme.accent : Theme.text; onClicked: page.rainbow = !page.rainbow }
         PillButton { icon: "shuffle"; text: "Random"; onClicked: if (page.hides) Walls.random(false); else Lumen.lumen(["wall", "random"]) }
-        PillButton { icon: "folder_open"; text: "Folder"; onClicked: { Lumen.close(); Quickshell.execDetached(["nautilus", Lumen.wallDir]) } }
+        PillButton { icon: "folder_open"; text: "Folder"; onClicked: { Lumen.close(); Quickshell.execDetached(["nautilus", page.dir]) } }
         PillButton { icon: "travel_explore"; text: "Get more"; primary: true; onClicked: Lumen.studioTab = "discover" }
     }
 
     FolderListModel {
         id: folder
-        folder: "file://" + Lumen.wallDir
+        folder: "file://" + page.dir.split("/").map(encodeURIComponent).join("/")
         nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp", "*.gif", "*.mp4", "*.webm", "*.mkv", "*.mov", "*.m4v",
                       "*.JPG", "*.JPEG", "*.PNG", "*.GIF", "*.MP4", "*.WEBM"]
         showDirs: false
@@ -63,6 +70,17 @@ ColumnLayout {
         PillButton { visible: page.each && page.screen !== "" && !!Walls.screens[page.screen]; text: "Same as the rest"; onClicked: Walls.setScreen(page.screen, "") }
         Item { Layout.fillWidth: true }
         PillButton { visible: page.hidden > 0; icon: page.away ? "arrow_back" : "visibility_off"; text: page.away ? "Back" : page.hidden + " put away"; onClicked: page.away = !page.away }
+    }
+
+    // an extra: folders for them
+    RowLayout {
+        visible: page.shelves; Layout.fillWidth: true; spacing: 6
+        Flow {
+            Layout.fillWidth: true; spacing: 6
+            PillButton { implicitHeight: 30; text: "All"; icon: "photo_library"; primary: page.sub === ""; onClicked: page.sub = "" }
+            Repeater { model: page.shelves ? Walls.subs : []; PillButton { required property string modelData; implicitHeight: 30; icon: "folder"; text: modelData; primary: page.sub === modelData; onClicked: page.sub = modelData } }
+        }
+        AddBox { implicitWidth: 170; Layout.preferredWidth: 170; hint: "New folder"; most: 40; onAdd: t => Walls.addSub(t) }
     }
 
     GridView {
@@ -92,7 +110,7 @@ ColumnLayout {
                     asynchronous: true
                     sourceSize: Qt.size(480, 270)
                     // the cached thumbnail, or the real file until the thumbnail exists
-                    source: Lumen.thumbsVersion >= 0 ? Lumen.thumb(cell.filePath) : ""
+                    source: page.shelves && page.sub ? (Walls.version >= 0 ? "file://" + [Lumen.thumbDir, page.sub, cell.fileName + ".jpg"].join("/").split("/").map(encodeURIComponent).join("/") : "") : Lumen.thumbsVersion >= 0 ? Lumen.thumb(cell.filePath) : ""
                     onStatusChanged: if (status === Image.Error) source = "file://" + cell.filePath
                 }
                 Rectangle {
@@ -132,7 +150,7 @@ ColumnLayout {
                     id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: e => {
-                        if (e.button === Qt.RightButton) confirm.visible = true;
+                        if (e.button === Qt.RightButton) { page.mover = ""; confirm.visible = true }
                         else if (page.away) Walls.show(cell.fileName);
                         else if (page.each && page.screen) Walls.setScreen(page.screen, cell.filePath);
                         else Lumen.setWallpaper(cell.filePath);
@@ -144,18 +162,26 @@ ColumnLayout {
                     visible: false
                     anchors.fill: parent; radius: Theme.r(14)
                     color: Theme.alpha(Theme.bg, 0.88)
+                    Flow {
+                        visible: page.mover === cell.filePath; anchors { fill: parent; margins: 10 } spacing: 6; clip: true
+                        Repeater {
+                            model: page.mover === cell.filePath ? ["", ...Walls.subs].filter(s => s !== page.sub) : []
+                            PillButton { required property string modelData; implicitHeight: 28; icon: modelData ? "folder" : "photo_library"; text: modelData || "Out of the folder"; onClicked: { confirm.visible = false; page.mover = ""; Walls.move(cell.filePath, modelData) } }
+                        }
+                    }
                     ColumnLayout {
                         anchors.centerIn: parent
-                        spacing: 8
+                        spacing: 8; visible: page.mover !== cell.filePath
                         Label { text: "Delete this wallpaper?"; Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.px(12) }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
                             PillButton { text: "Keep"; onClicked: confirm.visible = false }
                             PillButton { visible: page.hides && !page.away; text: "Hide"; onClicked: { confirm.visible = false; Walls.hide(cell.fileName) } }
+                            PillButton { visible: page.shelves && !page.away && (Walls.subs.length > 0); text: "Move"; onClicked: page.mover = cell.filePath }
                             PillButton {
                                 text: "Delete"; danger: true
                                 onClicked: {
-                                    Quickshell.execDetached(["rm", "-f", cell.filePath, Lumen.thumbDir + "/" + cell.fileName + ".jpg"]);
+                                    Quickshell.execDetached(["rm", "-f", cell.filePath, Lumen.thumbDir + "/" + (page.shelves && page.sub ? page.sub + "/" : "") + cell.fileName + ".jpg"]);
                                     confirm.visible = false;
                                 }
                             }

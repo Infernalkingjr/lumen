@@ -11,7 +11,7 @@ Text {
     font.family: Theme.icons
     font.pixelSize: size
     font.variableAxes: ({ "FILL": filled ? 1 : 0, "wght": 450, "opsz": 24 })
-    renderType: Text.NativeRendering
+    renderType: PanelSizes.blown ? Text.CurveRendering : Text.NativeRendering       // pixels can't be made bigger
     verticalAlignment: Text.AlignVCenter
     horizontalAlignment: Text.AlignHCenter
 }

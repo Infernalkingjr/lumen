@@ -46,7 +46,7 @@ Loader {
     }
 
     Component { id: spaces; Workspaces {} }
-    Component { id: clock; Words { text: Theme.time(piece.now, false, (Prefs.seconds && !LowPower.on)); font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: roll.active ? "transparent" : Theme.text; Rolls { id: roll; active: Extras.on("rollnums") && !(Prefs.seconds && !LowPower.on) } } }
+    Component { id: clock; Words { text: Theme.time(Theme.told(piece.now), false, (Prefs.seconds && !LowPower.on)); font.pixelSize: Theme.barPx(14); font.weight: Font.Bold; color: roll.active ? "transparent" : Theme.text; Rolls { id: roll; active: Extras.on("rollnums") && !(Prefs.seconds && !LowPower.on) } } }
     Component { id: day; Words { text: Qt.formatDateTime(piece.now, "ddd"); color: Theme.subtext } }
     Component { id: date; Words { text: Qt.formatDateTime(piece.now, piece.parent && Prefs.pieces.includes("day") ? "d MMM" : "ddd d MMM"); color: Theme.subtext } }
     Component {

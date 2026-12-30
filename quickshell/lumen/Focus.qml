@@ -14,6 +14,7 @@ Singleton {
     readonly property bool on: total > 0
     readonly property bool quiet: on && !paused
     readonly property string clock: Rules.clock(left)
+    signal over(bool finished, real min)      // it ended: by itself, or someone stopped it after so many minutes
 
     function start(min) {
         if (!(min > 0 && min <= Rules.LONGEST)) return;
@@ -25,13 +26,14 @@ Singleton {
         if (!on || total + min * 60 > (Rules.LONGEST + 60) * 60) return;
         total += min * 60; left += min * 60; end += min * 60000; save();
     }
-    function stop() { total = left = end = 0; paused = false; save() }
+    function stop() { finish(false) }
+    function finish(whole) { const was = on, min = (total - Math.max(0, left)) / 60; total = left = end = 0; paused = false; save(); if (was) over(whole, min) }
     function tick() {
         if (!on || paused) return;
         left = (end - Date.now()) / 1000;
         if (left > 0) return;
         const min = Math.round(total / 60);
-        stop();                      // first, so what waited comes up before this
+        finish(true);                // first, so what waited comes up before this
         Quickshell.execDetached(["notify-send", "-a", "Focus timer", "Time's up", min + (min === 1 ? " minute" : " minutes") + " done. Take a break."]);
         Quickshell.execDetached(["sh", "-c", "f=/usr/share/sounds/freedesktop/stereo/complete.oga; [ -f $f ] && exec pw-play $f"]);
     }

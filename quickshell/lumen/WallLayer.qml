@@ -9,6 +9,7 @@ Item {
     property bool playing: true
     property size decode
     readonly property string kind: Lumen.wallKind(path)
+    readonly property real aspect: kind === "image" && loader.item?.ready ? loader.item.implicitWidth / Math.max(1, loader.item.implicitHeight) : 0      // how wide the picture is, for one long one across the workspaces
     readonly property bool ready: loader.item ? loader.item.ready === true : false
 
     Loader {

@@ -56,6 +56,12 @@ KINDS = {"sum": "Say what it's about in one sentence, then the points that matte
          "explain": "Explain it simply. If it's an error: what it means, the likely reason, and what to try first. Say it when you're not sure.",
          "english": "Correct the English: spelling, grammar, and words that sound wrong. Keep their meaning, tone and level, and their line breaks, and don't make it fancier. text = the whole corrected text. notes = the mistakes worth learning from, at most five, each like: \"I have went\" is \"I have gone\", because it's the third form after have. If nothing is wrong, give it back as it is and leave notes empty.",
          "translate": "Translate it into the language they name. It was read off a screen, so mend letters that were clearly read wrong. text = only the translation.",
+         "points": "Turn it into tidy points: one thing on each line, starting with \"- \", things that belong together next to each other. Leave nothing out that matters and add nothing. In the language of the text.",
+         "three": "Say what it comes down to in exactly three short lines. If people disagree in it, say who wants what. In the language of the text.",
+         "quiz": "Make five questions that show whether someone understood it, from easy to hard. text = the questions, numbered, each on a line of its own. notes = the five short answers, in the same order.",
+         "reply": "Write a reply to this message, for them to change and send themselves. If examples of how they write come first, sound like those: the same length, greeting and tone. Promise nothing they'd have to decide: put [brackets] there. text = only the reply.",
+         "evening": "Plan their evening from this. Lines like \"18:30 Maths homework, 40 min\", in order, with short breaks, around what's planned already. Guess how long things take and don't fill every minute. If it doesn't all fit, leave the least urgent out and say so in notes. Use only what's in the list.",
+         "lines": "These are the words of a song, one numbered line each. Translate every line into the language they name, and keep the numbers: \"1: …\". One line for one line, an empty one stays empty. text = only those lines.",
          "about": "They ask a question about it. It was read off their screen, so letters can be wrong and pictures are missing."}
 
 
@@ -164,7 +170,8 @@ def text(kind):
     t = str(j.get("text") or "").strip()[:20000]
     if not t:
         raise No("There's no text")
-    ask_ = {"translate": f"Into: {str(j.get('to') or 'English')[:40]}\n\n", "about": f"The question: {str(j.get('q') or '')[:1000]}\n\n"}.get(kind, "")
+    into = f"Into: {str(j.get('to') or 'English')[:40]}\n\n"; style = str(j.get("style") or "").strip()[:2000]
+    ask_ = {"translate": into, "lines": into, "reply": f"How they write:\n{style}\n\n" if style else "", "about": f"The question: {str(j.get('q') or '')[:1000]}\n\n"}.get(kind, "")
     a = {"claude": claude, "opencode": opencode}[use](ask_ + "The text:\n" + t, READER % KINDS[kind], READ)
     if not str(a.get("text") or "").strip():
         raise No("There was no answer. Try again")

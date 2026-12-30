@@ -18,6 +18,6 @@ FileView {
     function keep(v) { value = v; if (ready) save.restart() }
     onLoaded: { if (ready) return; try { JSON.parse(text()) } catch (e) { console.warn("lumen: bad " + name + ".json", e); return } ready = true; got = text(); if (up) hand() }      // a broken file is left as it is
     onLoadFailed: if (name) ready = true
-    property Timer save: Timer { interval: 400; onTriggered: k.setText(JSON.stringify(k.value, null, 2) + "\n") }
-    Component.onDestruction: if (save.running) setText(JSON.stringify(value, null, 2) + "\n")
+    property Timer save: Timer { interval: 400; onTriggered: if (k.name) k.setText(JSON.stringify(k.value, null, 2) + "\n") }
+    Component.onDestruction: if (save.running && name) setText(JSON.stringify(value, null, 2) + "\n")
 }

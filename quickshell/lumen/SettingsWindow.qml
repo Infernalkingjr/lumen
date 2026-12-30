@@ -15,7 +15,7 @@ FloatingWindow {
     readonly property var pages: [
         { head: "Lumen" }, { id: "look", icon: "palette", name: "Look" }, { id: "themes", icon: "format_paint", name: "Themes", tab: true }, { id: "walls", icon: "image", name: "Wallpapers", tab: true }, { id: "scenes", icon: "layers", name: "Scenes", tab: true },
         { id: "style", icon: "style", name: "Style" }, { id: "fonts", icon: "text_fields", name: "Fonts" }, { id: "island", icon: "schedule", name: "Island" }, { id: "widgets", icon: "widgets", name: "Widgets", tab: true },
-        { id: "notifs", icon: "notifications", name: "Notifications" }, { id: "desktop", icon: "desktop_windows", name: "Desktop" }, { id: "keys", icon: "keyboard_command_key", name: "Keys", tab: true }, { id: "action", icon: "touch_app", name: "Action button" }, { id: "extras", icon: "extension", name: "Extras" }, { id: "weird", icon: "science", name: "Weird things" }, { id: "system", icon: "download", name: "Updates" },
+        { id: "notifs", icon: "notifications", name: "Notifications" }, { id: "desktop", icon: "desktop_windows", name: "Desktop" }, { id: "keys", icon: "keyboard_command_key", name: "Keys", tab: true }, { id: "zen", icon: "spa", name: Zen.name }, { id: "action", icon: "touch_app", name: "Action button" }, { id: "extras", icon: "extension", name: "Extras" }, { id: "weird", icon: "science", name: "Weird things" }, { id: "system", icon: "download", name: "Updates" },
         { head: "Computer" }, { id: "wifi", icon: "wifi", name: "Wi-Fi", own: "WifiPage.qml" }, { id: "bluetooth", icon: "bluetooth", name: "Bluetooth", own: "BluetoothPage.qml" }, { id: "sound", icon: "volume_up", name: "Sound", own: "SoundPage.qml" },
         { id: "screens", icon: "monitor", name: "Screens", pc: true }, { id: "keyboard", icon: "keyboard", name: "Keyboard", pc: true }, { id: "mouse", icon: "mouse", name: "Mouse and touchpad", pc: true }, { id: "power", icon: "battery_full", name: "Power", pc: true },
         { id: "defaults", icon: "apps", name: "Default apps", pc: true }, { id: "about", icon: "info", name: "About", pc: true }
@@ -128,7 +128,7 @@ FloatingWindow {
                     Layout.fillWidth: true; Layout.bottomMargin: 10; spacing: 6; visible: names.count > 0
                     Repeater { id: names; model: win.pages.filter(p => p.id && p.name.toLowerCase().includes(win.find)); PillButton { required property var modelData; icon: modelData.icon; text: modelData.name; onClicked: win.go(modelData.id) } }
                 }
-                Repeater { model: ["look", "style", "island", "notifs", "desktop", "action", "extras", "weird", "system"]; SettingsPage { required property string modelData; app: true; group: modelData; whole: true; goTo: t => win.go(t); Layout.fillWidth: true; Layout.preferredHeight: implicitHeight } }
+                Repeater { model: ["look", "style", "island", "notifs", "desktop", "zen", "action", "extras", "weird", "system"]; SettingsPage { required property string modelData; app: true; group: modelData; whole: true; goTo: t => win.go(t); Layout.fillWidth: true; Layout.preferredHeight: implicitHeight } }
                 Repeater { model: ["screens", "keyboard", "mouse", "power", "defaults"]; ComputerPage { required property string modelData; group: modelData; Layout.fillWidth: true; Layout.preferredHeight: implicitHeight } }
             }
         }

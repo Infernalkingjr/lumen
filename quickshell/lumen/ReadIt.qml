@@ -10,17 +10,20 @@ ColumnLayout {
     property var kinds: []           // [{ id, name, icon }] of lumen-ask text
     property string empty: ""
     property string to: "English"
+    property string style: ""        // how they write, for "reply"
+    property bool bare: false        // the text isn't shown: the window around it says what it is
     property bool asks: false        // there's a line for a question
     readonly property bool busy: proc.running
     property string kind: ""
+    property bool told: false        // the answers of a quiz
     property var answer: null        // { text, notes }
     property string problem: ""
     spacing: 10
     Component.onCompleted: if (!Ask.aiName && Ask.ai.use !== "off") Ask.look()
     function go(k) {
         if (busy || !text.trim()) return;
-        kind = k; answer = null; problem = ""; proc.stdinEnabled = true; proc.command = [Ask.tool, "text", k]; proc.running = true;
-        proc.write(JSON.stringify({ text: text.slice(0, 20000), q: question.text, to: to }) + "\n"); proc.stdinEnabled = false;
+        kind = k; answer = null; told = false; problem = ""; proc.stdinEnabled = true; proc.command = [Ask.tool, "text", k]; proc.running = true;
+        proc.write(JSON.stringify({ text: text.slice(0, 20000), q: question.text, to: to, style: style }) + "\n"); proc.stdinEnabled = false;
     }
     Process {
         id: proc
@@ -28,7 +31,7 @@ ColumnLayout {
         onExited: { let j = null; try { j = JSON.parse(said.text) } catch (e) {} if (j?.text) root.answer = j; else root.problem = j?.error ?? "That didn't work. Try again" }
     }
     Rectangle {
-        Layout.fillWidth: true; Layout.preferredHeight: root.answer || root.busy ? 110 : 200; Layout.fillHeight: !root.answer && !root.busy; radius: Theme.r(16); color: Theme.alpha(Theme.text, 0.06)
+        visible: !root.bare; Layout.fillWidth: true; Layout.preferredHeight: root.answer || root.busy ? 110 : 200; Layout.fillHeight: !root.answer && !root.busy; radius: Theme.r(16); color: Theme.alpha(Theme.text, 0.06)
         Flickable {
             id: fl
             anchors { fill: parent; margins: 14 } clip: true; contentHeight: box.implicitHeight; contentWidth: width; boundsBehavior: Flickable.StopAtBounds
@@ -68,7 +71,8 @@ ColumnLayout {
                 id: ans
                 width: parent.width; spacing: 10
                 TextEdit { width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText; text: root.answer?.text ?? ""; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.px(14); selectionColor: Theme.accent; selectedTextColor: Theme.accentFg }
-                Repeater { model: root.answer?.notes ?? []; Label { required property string modelData; width: ans.width; wrapMode: Text.Wrap; text: modelData; color: Theme.subtext; font.pixelSize: Theme.px(12) } }
+                PillButton { visible: root.kind === "quiz" && !root.told && root.answer !== null && (root.answer.notes?.length ?? 0) > 0; text: "Show the answers"; onClicked: root.told = true }
+                Repeater { model: root.kind === "quiz" && !root.told ? [] : root.answer?.notes ?? []; Label { required property string modelData; width: ans.width; wrapMode: Text.Wrap; text: modelData; color: Theme.subtext; font.pixelSize: Theme.px(12) } }
                 Label { visible: root.kind === "english" && root.answer !== null && !(root.answer?.notes?.length); text: "Nothing to fix"; color: Theme.green }
             }
         }

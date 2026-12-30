@@ -14,10 +14,11 @@ Rectangle {
     readonly property bool hit: Lumen.settingsFind === "" || (title + " " + about + " " + where).toLowerCase().includes(Lumen.settingsFind)
     property bool when: true         // its own reason to be there, instead of `visible`
     visible: when && hit
-    border.width: 1; Layout.fillWidth: true; Layout.preferredHeight: implicitHeight
+    border.width: Theme.style ? 0 : 1; Layout.fillWidth: true; Layout.preferredHeight: implicitHeight
     implicitHeight: more.implicitHeight > 0 ? 54 + more.implicitHeight + 12 : 54; radius: Theme.r(16)
     color: Theme.surface
     border.color: Theme.alpha(Theme.text, 0.08)
+    Dress { kind: "row"; fill: row.color }
     RowLayout {
         anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 14 }
         height: 54

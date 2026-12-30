@@ -22,8 +22,9 @@ Item {
     readonly property string menu: Lumen.launcherMenu
     readonly property bool calc: !menu && query.startsWith("=")
     readonly property bool sums: Extras.on("sums")
-    readonly property bool answers: !menu && ["convert", "citytime", "define", "findfiles"].some(id => Extras.on(id))
+    readonly property bool answers: !menu && ["convert", "citytime", "define", "findfiles", "graph", "solver"].some(id => Extras.on(id))
     readonly property bool ends: !menu && Extras.on("endapp") && /^(end|kill|quit)( |$)/i.test(query)
+    readonly property bool more: !menu && LaunchMore.any          // see LaunchMore.qml
     readonly property bool clip: !menu && query.startsWith(";")
     readonly property bool emoji: !menu && query.startsWith(":")
     onEmojiChanged: if (emoji) Clips.loadEmojis()
@@ -35,8 +36,9 @@ Item {
         catch (e) { return "" }
     }
 
-    Component.onCompleted: { if (!menu) Flows.load(); if (!menu || menu === "project") Projects.load(); if (answers && Answers.files) Answers.start() }
-    Component.onDestruction: if (answers) Answers.query = ""
+    Component.onCompleted: { if (!menu) Flows.load(); if (!menu || menu === "project") Projects.load(); if (answers && Answers.files) Answers.start(); if (more) LaunchMore.open() }
+    Component.onDestruction: { if (answers) Answers.query = ""; if (more || Extras.on("uninstall")) LaunchMore.close() }
+    Connections { target: root.more ? LaunchMore : null; function onNow(e) { root.launch({ kind: "app", data: e }) } }
 
     // ---------- menus ----------
     // the panel is gone by the time the command looks at the screen
@@ -46,7 +48,8 @@ Item {
         : [{ name: "Record the screen", comment: "With sound", icon: "screen_record", run: () => later(["record"]) },
            { name: "Record the screen and microphone", comment: "With sound", icon: "mic", run: () => later(["record", "mic"]) },
            { name: "Record the screen, silent", comment: "No sound", icon: "volume_off", run: () => later(["record", "silent"]) },
-           { name: "Record an area", comment: "With sound", icon: "screenshot_region", run: () => later(["record", "sound", "area"]) }]
+           { name: "Record an area", comment: "With sound", icon: "screenshot_region", run: () => later(["record", "sound", "area"]) },
+           ...(Extras.on("recwindow") ? [{ name: "Record one window", comment: "Click it. Leave it where it is while it records", icon: "select_window", run: () => later(["record", "sound", "window"]) }] : [])]
     readonly property var menus: ({
         capture: [{ name: "Screenshot", comment: "An area, a window or the screen", icon: "screenshot_region", run: () => later(["snap"]) },
                   { name: "Screenshot to draw on", comment: "Arrows, boxes, blur, text", icon: "draw", run: () => Draw.start() },
@@ -69,7 +72,7 @@ Item {
     // what Pigeon makes of the words, while they're typed
     property var read: null
     property string readOf: ""
-    onQueryChanged: { if (menu === "task") reading.restart(); if (answers) Answers.query = query; if (ends) Answers.ending = "" }
+    onQueryChanged: { if (menu === "task") reading.restart(); if (answers) Answers.query = query; if (more) LaunchMore.query = query; if (ends) Answers.ending = "" }
     Timer { id: reading; interval: 180; onTriggered: if (preview.running) restart(); else if (root.query.trim()) { preview.text = root.query.trim(); preview.running = true } }
     Process {
         id: preview
@@ -144,6 +147,7 @@ Item {
         { name: "Fonts and style", comment: "How the island looks", icon: "style", run: () => Lumen.openStudio("settings/style") },
         { name: "Game mode", comment: "No blur, animations or widgets", icon: "sports_esports", run: () => { Lumen.close(); Game.toggle() } },
         { name: "Low power", comment: LowPower.on ? "On. Turn it off" : "Makes the battery last longer", icon: "energy_savings_leaf", run: () => { Lumen.close(); LowPower.toggle() } },
+        { name: Zen.name, comment: Zen.on ? "On. Leave it" : "Calm music, no distractions", keywords: ["study", "calm"], icon: "spa", run: () => { Lumen.close(); Zen.toggle() } },
         { name: "Lock", comment: "Lock the screen", icon: "lock", run: () => Lumen.lock() },
         { name: "Power", comment: "Sleep, restart, shut down", icon: "power_settings_new", run: () => Lumen.toggle("power") }
     ].concat(Actions.LIST.filter(a => a.extra && Extras.on(a.extra)).map(a => ({ name: a.name, comment: "From Extras", icon: a.icon, run: () => Action.later(a.id) }))).concat(Extras.tools.map(e => ({ name: e.name, comment: e.about, icon: e.icon, run: () => { Lumen.close(); Extras.toggle(e.id) } })))
@@ -167,9 +171,11 @@ Item {
         const late = resultsOf === menu + " " + query, old = results, at = list.currentIndex, y = list.contentY;
         const now = late && !menu ? Rules.settle(old, found) : found;
         resultsOf = menu + " " + query; results = now;
-        if (!late) return;
+        // the list takes in what changed now, and moves its highlight along: later it would undo what's picked below and in the box
+        if (Motion.on) list.forceLayout();
+        if (!late) { if (Motion.on) list.positionViewAtBeginning(); return }
         list.highlightMoveDuration = 0;
-        list.currentIndex = menu && at === 0 ? Math.min(0, now.length - 1) : Rules.follow(old, at, now, menu || clip);
+        list.currentIndex = Extras.on("uninstall") && LaunchMore.removing ? 0 : menu && at === 0 ? Math.min(0, now.length - 1) : Rules.follow(old, at, now, menu || clip);
         list.contentY = Math.max(0, Math.min(y, list.contentHeight - list.height));
         list.highlightMoveDuration = 140;
     }
@@ -187,11 +193,14 @@ Item {
         if (menu) return menuResults;
         const q = query.trim().toLowerCase();
         if (calc) return sums ? Answers.sumRows(q.slice(1).trim()) : [];
+        if (Extras.on("uninstall") && LaunchMore.removing) return LaunchMore.removeRows;
+        if (more && LaunchMore.alone) return LaunchMore.alone;
         if (ends) return endRows(q.replace(/^\S+\s*/, ""));
         if (clip) {
             const c = q.slice(1).trim();
-            return Clips.items.filter(t => t.toLowerCase().includes(c))
-                .map(t => ({ kind: "clip", data: { name: t.trim().replace(/\s+/g, " ").slice(0, 200), comment: "", icon: "content_paste", text: t } }));
+            const pics = !Clips.pics ? [] : Clips.pictures.filter(p => (p.text + " picture").toLowerCase().includes(c)).slice(0, c ? 20 : 4).map(p => ({ kind: "cmd", data: { id: p.file, name: p.text.slice(0, 200) || "Picture", comment: "Picture, " + Clips.clock(p.at), icon: "image", picture: p.file, run: () => { Clips.copyPicture(p); Lumen.close() } } }));
+            return pics.concat(Clips.items.filter(t => t.toLowerCase().includes(c))
+                .map(t => ({ kind: "clip", data: { name: t.trim().replace(/\s+/g, " ").slice(0, 200), comment: "", icon: "content_paste", text: t } })));
         }
         if (emoji) {
             const words = q.slice(1).split(/\s+/).filter(w => w);
@@ -204,12 +213,14 @@ Item {
         }
         const raw = DesktopEntries.applications.values.filter(e => !e.noDisplay), apps = AppLooks.any ? AppLooks.list(raw) : raw;
         let out, weak = [];
-        if (q === "") out = apps.slice().sort((a, b) => a.name.localeCompare(b.name));
+        if (q === "") { out = apps.slice().sort((a, b) => a.name.localeCompare(b.name)); if (Extras.on("learnhour")) out = LaunchMore.byHour(out) }
         else {
             const hits = apps.map(e => ({ e, s: score(e, q) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
             out = hits.filter(x => x.s >= 60).map(x => x.e); weak = hits.filter(x => x.s < 60).map(x => x.e);
         }
-        const app = e => ({ kind: "app", data: e });
+        const app = e => ({ kind: "app", data: e }), own = more ? LaunchMore.keyed : null;
+        if (own) { out = [AppLooks.any ? AppLooks.look(own) : own, ...out.filter(e => e.id !== own.id)]; weak = weak.filter(e => e.id !== own.id) }
+        const mine = more && q !== "" ? LaunchMore.filesOf(out[0]) : [];
         // open windows come after apps with that name, before looser matches
         const wins = q.length < 2 ? [] : Hyprland.toplevels.values
             .filter(t => ((t.title || "") + " " + (t.wayland?.appId ?? "")).toLowerCase().includes(q)).slice(0, 8)
@@ -221,7 +232,7 @@ Item {
         const flows = q.length < 2 ? [] : Flows.rows(q).map(x => ({ kind: "cmd", data: x }));
         const projects = q.length < 2 ? [] : Projects.rows(q, 4).map(x => ({ kind: "project", data: x }));
         const focus = FocusRules.typed(q);   // "focus 40"
-        return [...(answers ? Answers.rows : []), ...(focus ? [focusRow(focus)] : []), ...out.slice(0, 50).map(app), ...scenes, ...wins, ...flows, ...projects, ...(answers ? Answers.fileRows : []), ...(Extras.on("findset") ? Answers.settingRows(q) : []), ...weak.slice(0, 50).map(app), ...cmds];
+        return [...(answers ? Answers.rows : []), ...(focus ? [focusRow(focus)] : []), ...out.slice(0, 1).map(app), ...mine, ...out.slice(1, 50).map(app), ...(more ? LaunchMore.snipRows(q, false) : []), ...scenes, ...wins, ...flows, ...projects, ...(more && WinLog.wanted ? WinLog.groupRows(q) : []), ...(more ? [...LaunchMore.markRows, ...LaunchMore.noteRows] : []), ...(answers ? Answers.fileRows : []), ...(Extras.on("findset") ? Answers.settingRows(q) : []), ...weak.slice(0, 50).map(app), ...cmds];
     }
     // "end discord": the open windows, and it asks before it does it
     function endRows(q) {
@@ -237,7 +248,7 @@ Item {
         Flows.want = null;
         if (r.kind === "cmd") { r.data.run(other); return; }
         if (r.kind === "reminder") return;
-        if (r.kind === "project") { Lumen.close(); Quickshell.execDetached(other ? ["xdg-open", r.data.path] : ["foot", "-D", r.data.path]); return }
+        if (r.kind === "project") { Lumen.close(); if (!other && Extras.on("projectspace")) { Extras.act("projectspace", r.data.path); return } Quickshell.execDetached(other ? ["xdg-open", r.data.path] : ["foot", "-D", r.data.path]); return }
         if (r.kind === "win" && Hidden.wins.some(t => t.address === r.data.address)) { Lumen.close(); Hidden.show(r.data.address); return }
         if (r.kind === "win") { Lumen.closeThen("hl.dsp.focus({ window = \"address:0x" + r.data.address + "\" })"); return }
         if (r.kind === "clip") { Quickshell.clipboardText = r.data.text; Lumen.close(); return }
@@ -247,6 +258,7 @@ Item {
             return;
         }
         const e = r.data;
+        if (Extras.on("learnhour")) LaunchMore.learn(e.id);
         Lumen.close();
         if (e.runInTerminal) Quickshell.execDetached(["foot", "-e"].concat(e.command));
         else e.execute();
@@ -277,12 +289,15 @@ Item {
                     Component.onCompleted: { text = Lumen.launcherStart; forceActiveFocus() }
                     // Search in English even if the keyboard was left on Korean. Waits a moment so the box has focus first.
                     Timer { interval: 60; running: true; onTriggered: Quickshell.execDetached(["fcitx5-remote", "-c"]) }
-                    onTextChanged: { Flows.want = null; root.query = text; list.currentIndex = root.calc && root.sums ? -1 : 0 }
+                    onTextChanged: { Flows.want = null; if (Extras.on("uninstall")) LaunchMore.removing = null; root.query = text; list.currentIndex = root.calc && root.sums ? -1 : 0 }
+                    Loader { id: secret; active: Extras.on("secretcode"); source: "extras/SecretKeys.qml" }
+                    Keys.forwardTo: secret.item ? [secret.item] : []
                     Keys.onDownPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
                     Keys.onUpPressed: root.pick(Math.max(list.currentIndex - 1, Math.min(0, list.count - 1)))
                     Keys.onTabPressed: root.pick(Math.min(list.currentIndex + 1, list.count - 1))
                     Keys.onPressed: e => {
                         const r = root.results[list.currentIndex];
+                        if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ShiftModifier) && r?.kind === "app" && Extras.on("uninstall")) { LaunchMore.remove(r.data); e.accepted = true; return }
                         if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ShiftModifier) && r?.kind === "clip") { Clips.forget(r.data.text); e.accepted = true }
                         if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ShiftModifier) && r?.kind === "reminder") {
                             Quickshell.execDetached([Lumen.home + "/.local/bin/lumen-do", "forget-reminder", r.data.unit]);
@@ -324,10 +339,27 @@ Item {
             Layout.fillHeight: true
             visible: !root.calc || root.sums
             clip: true
-            model: root.results
+            model: Motion.on ? smooth : root.results
+            // Smooth: rows that stay slide to their new place, new ones come in and the others go, without holding up what you type
+            ScriptModel { id: smooth; objectProp: "k"; values: { if (!Motion.on) return []; const n = {}; return root.results.map(r => { const k = Rules.key(r), i = n[k] = (n[k] ?? 0) + 1; return { k: k + "\n" + i + "\n" + r.data.name + "\n" + (r.data.comment ?? ""), kind: r.kind, data: r.data } }) } }
+            add: Transition { enabled: Motion.on; ParallelAnimation { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.quick } NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Motion.quick; easing.type: Easing.OutQuint } } }
+            remove: Transition { enabled: Motion.on; NumberAnimation { property: "opacity"; to: 0; duration: 90 } }
+            displaced: Transition { enabled: Motion.on; ParallelAnimation { NumberAnimation { property: "y"; duration: Motion.move; easing.type: Easing.OutQuint } NumberAnimation { properties: "opacity,scale"; to: 1; duration: 90 } } }
+            move: displaced
             spacing: 2
             highlightMoveDuration: 140
-            highlight: Rectangle { radius: Theme.r(14); color: Theme.alpha(Theme.accent, 0.18) }
+            highlight: Rectangle { radius: Theme.r(14); color: Theme.alpha(Theme.accent, Motion.on ? 0 : 0.18) }
+            // Smooth: it goes to where its row will be, not along with a row that's still sliding. So it stays on top while you type
+            Rectangle {
+                parent: list.contentItem; z: 0; visible: Motion.on && list.currentIndex >= 0 && list.currentIndex < root.results.length
+                width: list.width; radius: Theme.r(14); color: Theme.alpha(Theme.accent, 0.18)
+                function tall(r) { return r?.data.wrap ? 72 : 50 }
+                height: tall(root.results[list.currentIndex])
+                readonly property real goal: { let y = 0; for (let i = 0; i < list.currentIndex; i++) y += tall(root.results[i]) + list.spacing; return y }
+                property real at: goal
+                Behavior on at { enabled: Motion.on; SmoothedAnimation { velocity: -1; duration: Motion.quick } }
+                y: list.originY + at
+            }
             delegate: Item {
                 id: row
                 required property var modelData
@@ -343,13 +375,13 @@ Item {
                                text: row.modelData.kind === "emoji" ? row.modelData.data.text : "" }
                         IconImage {
                             anchors.fill: parent
-                            visible: row.modelData.kind === "app" || row.modelData.kind === "win"
-                            source: visible ? AppLooks.image(row.modelData.data.icon) : ""
+                            visible: row.modelData.kind === "app" || row.modelData.kind === "win" || !!row.modelData.data.picture
+                            source: visible ? AppLooks.image(row.modelData.data.picture || row.modelData.data.icon) : ""
                             asynchronous: true
                         }
                         Rectangle {
                             anchors.fill: parent; radius: Theme.r(10)
-                            visible: row.modelData.kind === "cmd" || row.modelData.kind === "reminder" || row.modelData.kind === "clip" || row.modelData.kind === "project"
+                            visible: row.modelData.kind === "cmd" && !row.modelData.data.picture || row.modelData.kind === "reminder" || row.modelData.kind === "clip" || row.modelData.kind === "project"
                             color: Theme.alpha(Theme.accent, 0.2)
                             Icon { anchors.centerIn: parent; name: row.modelData.data.icon ?? ""; color: Theme.accent; size: 19 }
                         }
@@ -372,7 +404,7 @@ Item {
                     onEntered: root.hover(this, row.index)
                     onPositionChanged: root.hover(this, row.index)
                     acceptedButtons: AppLooks.on ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-                    onClicked: e => { if (e.button === Qt.RightButton) { if (row.modelData.kind === "app") AppLooks.open(row.modelData.data.id) } else root.launch(row.modelData) }
+                    onClicked: e => { if (e.button === Qt.RightButton) { if (row.modelData.kind === "app") AppLooks.open(row.modelData.data.id) } else root.launch(Motion.on ? root.results[row.index] ?? row.modelData : row.modelData) }
                 }
             }
         }

@@ -61,6 +61,14 @@ Singleton {
         const l = builtin.filter(w => isOn(w.id)).map(w => places[w.id]?.look);
         return l.length > 1 && l[0] && l.every(x => x === l[0]) ? l[0] : "card";
     }
+    // the file a widget is in, for the way it looks
+    readonly property var files: ({ clock: "ClockWidget.qml", calendar: "CalendarWidget.qml", todo: "TodoWidget.qml", music: "MusicWidget.qml", stats: "StatsWidget.qml", weather: "WeatherWidget.qml", month: "MonthWidget.qml" })
+    function file(id, look) { const e = Extras.get(id); return e?.kind === "widget" ? "extras/" + e.file : look !== "card" ? "Look" + look[0].toUpperCase() + look.slice(1) + ".qml" : id.startsWith("app:") ? "AppWidget.qml" : files[id] ?? "LookCard.qml" }
+    // an extra: widgets that sit in one place, in extras/Stack.qml, instead of each in its own
+    property var stack: []
+    readonly property bool stacking: isOn("stack")
+    function stacks(id) { return stacking && id !== "stack" && id !== "clock" && !Extras.get(id)?.bare }
+    function setStack(l) { stack = l; save.restart() }
     signal looked(string id)         // a widget changed size or appeared: make room for it
     function setLook(id, v) { patch(id, { look: v }); looked(id) }
     function setLooks(v) {
@@ -112,6 +120,7 @@ Singleton {
                 root.shortcuts = Array.isArray(j.shortcuts) ? j.shortcuts.filter(a => typeof a === "string").slice(0, 9) : [];
                 root.callPeople = Array.isArray(j.callPeople) ? j.callPeople.filter(a => typeof a === "string").slice(0, 6) : [];
                 root.callNumbers = j.callNumbers === true;
+                root.stack = Array.isArray(j.stack) ? j.stack.filter(a => typeof a === "string").slice(0, 12) : [];
                 root.appsOff = Array.isArray(j.appsOff) ? j.appsOff.filter(a => typeof a === "string") : [];
             } catch (e) { console.warn("lumen: bad desktop.json", e) }
         }
@@ -120,6 +129,6 @@ Singleton {
         id: save
         interval: 300
         onTriggered: file.setText(JSON.stringify({ on: root.on, widgets: root.places, appsOff: root.appsOff, town: root.town,
-                                                 mailNames: root.mailNames, photo: root.photo, shortcuts: root.shortcuts, callPeople: root.callPeople, callNumbers: root.callNumbers }, null, 2) + "\n")
+                                                 mailNames: root.mailNames, photo: root.photo, shortcuts: root.shortcuts, callPeople: root.callPeople, callNumbers: root.callNumbers, stack: root.stack.length ? root.stack : undefined }, null, 2) + "\n")
     }
 }

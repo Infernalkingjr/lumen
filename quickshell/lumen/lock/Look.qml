@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Plan.js" as Plan
 
 // What the lock screen looks like: read once from Lumen's files. A broken file leaves what's here.
 Singleton {
@@ -16,8 +17,24 @@ Singleton {
     Kept { id: infoFile; path: root.home + "/.cache/lumen/lock/info"; watchChanges: true; onFileChanged: reload() }
     readonly property var theme: read(themeFile)
     readonly property var settings: read(settingsFile)
-    readonly property var extra: read(extrasFile).lockscreen ?? {}
-    function has(key) { return extra[key] !== false }
+    readonly property var extras: read(extrasFile)
+    readonly property var extra: extras.lockscreen ?? {}
+    function has(key) { return extra[key] !== false && !bare }
+    // more extras for this lock (extras/round3.js). What they show is written by the shell, in small files next to `info`
+    function on(id) { return extras[id]?.on === true }
+    component Told: FileView { blockLoading: true; printErrors: false; watchChanges: true; onFileChanged: reload() }
+    Told { id: bareFile; path: root.on("lockcalm") ? root.home + "/.cache/lumen/lock/bare" : "" }
+    Told { id: photoFile; path: root.on("lockphoto") ? root.home + "/.cache/lumen/lock/photo" : "" }
+    Told { id: cardsFile; path: root.on("lockcards") ? root.home + "/.cache/lumen/lock/cards" : "" }
+    Told { id: focusFile; path: root.on("locktimer") ? root.home + "/.cache/lumen/focus.json" : "" }
+    readonly property bool bare: on("lockcalm") && bareFile.text().trim() === "1"          // only the clock
+    readonly property string photo: { const p = on("lockphoto") ? photoFile.text().trim() : ""; return p.startsWith(home + "/.cache/lumen/lock/photo-") && p.endsWith(".jpg") ? p : "" }
+    readonly property var cards: { if (!on("lockcards") || bare) return []; const l = read(cardsFile); return Array.isArray(l) ? l.filter(c => typeof c?.title === "string" && typeof c.text === "string" && typeof c.icon === "string").slice(0, 4) : [] }
+    readonly property var timer: on("locktimer") ? read(focusFile) : ({})
+    // where things are, if somebody arranged them. Anything odd in there and it's as always
+    Told { id: planFile; path: root.on("lockedit") ? root.home + "/.config/lumen/lock-plan.json" : "" }
+    readonly property var plan: on("lockedit") ? Plan.clean(read(planFile)) : ({})
+    function edge(mid, size, room, gap) { return Plan.edge(mid, size, room, gap) }
     function colour(name, other) { return /^#[0-9a-fA-F]{6}$/.test(theme[name]) ? theme[name] : other }
 
     readonly property color ground: settings.ink === "black" ? "#0b0b0c" : colour("bg", "#1a1b26")
@@ -27,7 +44,7 @@ Singleton {
     readonly property color accent2: colour("accent2", "#bb9af7")
     readonly property color red: colour("red", "#f7768e")
 
-    readonly property string wallpaper: typeof read(stateFile).wallpaper === "string" ? read(stateFile).wallpaper : ""
+    readonly property string wallpaper: photo ? photo : typeof read(stateFile).wallpaper === "string" ? read(stateFile).wallpaper : ""
     readonly property string kind: { const p = wallpaper.toLowerCase(); return p.endsWith(".live.png") ? "live" : p.endsWith(".gif") ? "gif" : /\.(mp4|webm|mkv|mov|m4v)$/.test(p) ? "video" : "image" }
     readonly property bool calm: settings.animations === false || Quickshell.env("LUMEN_LOCK_CALM") === "1"
     readonly property bool moving: kind !== "image" && !calm
@@ -55,7 +72,7 @@ Singleton {
     readonly property bool attach: settings.attach !== false
     readonly property int bar: Number(settings.barSize) || 36
 
-    readonly property string message: typeof extra.message === "string" ? extra.message.slice(0, 90) : ""
+    readonly property string message: bare ? "" : typeof extra.message === "string" ? extra.message.slice(0, 90) : ""
     // the shell writes it for hyprlock, as markup
     readonly property string info: has("weather") || has("count") ? infoFile.text().trim().replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : ""
 }

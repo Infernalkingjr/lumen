@@ -7,7 +7,7 @@ import Quickshell.Hyprland
 // move it, right-click it to change how it looks. While tiled or fullscreen
 // windows cover the wallpaper, nothing in here polls or ticks.
 Variants {
-    model: Desktop.on && !Game.on && Quickshell.screens.length > 0 ? [Quickshell.screens[0]] : []
+    model: (Desktop.on || Zen.alone) && !Game.on && Quickshell.screens.length > 0 ? [Quickshell.screens[0]] : []
 
     PanelWindow {
         id: win
@@ -52,7 +52,7 @@ Variants {
         }
         Repeater {
             id: rep
-            model: ScriptModel { values: Desktop.all.filter(w => Desktop.isOn(w.id)).map(w => w.id) }
+            model: ScriptModel { values: Zen.alone ? ["music"] : Desktop.all.filter(w => Desktop.isOn(w.id) && !(Desktop.stack.includes(w.id) && Desktop.stacks(w.id))).map(w => w.id) }
             onItemAdded: Qt.callLater(win.track)
             onItemRemoved: Qt.callLater(win.track)
             WidgetFrame {
@@ -62,9 +62,13 @@ Variants {
                 onTyping: v => win.typing = v
                 onMenu: (x, y) => lookMenu.open(wid, x, y)
                 onDraggingChanged: win.dragging = dragging
+                others: win.frames
+                onGuides: l => lines.model = l
                 onHeightChanged: if (Date.now() - (win.fresh[wid] ?? 0) < 60000) { room.ids = [...room.ids, wid]; room.restart() }
             }
         }
+
+        Repeater { id: lines; model: []; Rectangle { required property var modelData; x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h; color: Theme.accent; z: 5 } }
 
         // ---------- a widget that grew or appeared moves to the nearest free spot ----------
         property var fresh: ({})     // widget id → when it was last changed; it may still grow while it loads
@@ -128,6 +132,12 @@ Variants {
                 }
                 Rectangle { visible: lookMenu.looks; width: parent.width; height: 1; color: Theme.alpha(Theme.text, 0.1) }
                 MenuRow { visible: lookMenu.looks; icon: "select_all"; text: "All widgets like this"; onPicked: { const l = Desktop.look(lookMenu.wid); lookMenu.wid = ""; Desktop.setLooks(l) } }
+                MenuRow { visible: Desktop.stacks(lookMenu.wid); icon: "stacks"; text: "Put on the stack"; onPicked: { const w = lookMenu.wid; lookMenu.wid = ""; Desktop.setStack([...Desktop.stack.filter(s => s !== w), w]) } }
+                MenuRow {
+                    readonly property string upper: lookMenu.wid === "stack" ? win.frames.find(f => f.wid === "stack")?.inside?.now ?? "" : ""
+                    visible: upper !== ""; icon: "move_up"; text: "Take " + (Desktop.all.find(w => w.id === upper)?.name ?? "it") + " off"
+                    onPicked: { const w = upper; lookMenu.wid = ""; Desktop.setStack(Desktop.stack.filter(s => s !== w)); Desktop.looked(w) }
+                }
                 MenuRow { icon: "visibility_off"; text: "Hide"; onPicked: { const w = lookMenu.wid; lookMenu.wid = ""; Desktop.setOn(w, false) } }
                 MenuRow { icon: "tune"; text: "Widget settings"; onPicked: { lookMenu.wid = ""; Lumen.openStudio("widgets") } }
             }

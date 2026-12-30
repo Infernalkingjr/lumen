@@ -1,0 +1,53 @@
+.pragma library
+// See ExtraRules.js for what goes in here
+const LIST = [
+    // ---------- the island itself ----------
+    { id: "downline", n: [11], name: "Downloads as a line", about: "Along the island's edge. When nobody says how big it'll be, a piece moves on as it grows", icon: "download", group: "island", kind: "core", needs: "busctl" },
+    { id: "instline", n: [12], name: "Outline fills while installing", about: "Updates and installing apps. For pacman and app stores that say how far they are", icon: "deployed_code_update", group: "island", kind: "core", needs: "busctl" },
+    { id: "split", n: [4], name: "Splits in two", about: "When two apps show something, the second gets half of the island for itself", icon: "splitscreen_vertical_add", group: "island", kind: "core" },
+    { id: "thirds", n: [52], name: "Left, middle and right", about: "The bar in three islands. In a bar you build, the first two spaces say where it's cut", icon: "view_column", group: "island", kind: "core" },
+    { id: "standing", n: [1], name: "Standing at the side", about: "The island goes down the edge of the screen. Point at it for the rest", icon: "dock_to_left", group: "island", kind: "core",
+      opts: [{ key: "edge", name: "Edge", type: "choice", start: "left", options: [{ v: "left", name: "Left" }, { v: "right", name: "Right" }] }] },
+    { id: "marks", n: [23], name: "Marks for the next hour", about: "Events, classes and the focus timer, along the edge. Point at one to see what it is", icon: "more_time", group: "island", kind: "core" },
+    { id: "doubleclick", n: [9], name: "Double-click", about: "Two clicks do something else. One click waits a moment for the second", icon: "ads_click", group: "island", kind: "core", opts: [{ key: "what", name: "Does", type: "do", start: "scenes" }] },
+    { id: "squish", n: [24], name: "It gives when you press it", about: "Like something soft", icon: "compress", group: "island", kind: "core" },
+    { id: "fullshort", n: [13], name: "Small over a full screen", about: "A sliver stays on top of a full-screen window, and opens when you point at it. Games can lose a little speed", icon: "fullscreen", group: "island", kind: "core",
+      opts: [{ key: "what", name: "Leaves", type: "choice", start: "line", options: [{ v: "line", name: "A line" }, { v: "clock", name: "The clock" }] }] },
+    { id: "lean", n: [19], name: "It leans", about: "Toward the screen you're on, or the window", icon: "format_italic", group: "island", kind: "core", weird: true },
+    { id: "perscreen", n: [20], name: "Another island on other screens", about: "The whole island is on one screen, the others get less", icon: "desktop_mac", group: "island", kind: "core",
+      opts: [{ key: "others", name: "The others", type: "choice", start: "clock", options: [{ v: "clock", name: "Clock" }, { v: "spaces", name: "Workspaces" }, { v: "song", name: "Song" }, { v: "none", name: "Nothing" }] }, { key: "main", name: "Main screen", type: "text", start: "", max: 40, about: "Its name, like DP-1. Empty is the first one" }] },
+    { id: "holdedit", n: [21], name: "Hold it to rearrange it", about: "The island opens with its pieces, and you drag them", icon: "touch_app", group: "island", kind: "core" },
+    { id: "blind", n: [2], name: "Pull it down", about: "Like a blind. Far enough and it opens", icon: "blinds", group: "island", kind: "core", opts: [{ key: "what", name: "Opens", type: "do", start: "control" }] },
+    { id: "shakeoff", n: [6], name: "Shake it to clear everything", about: "Hold it and go left and right: all notifications are gone", icon: "vibration", group: "island", kind: "core" },
+    { id: "fling", n: [3], name: "Throw it away", about: "It comes back", icon: "flight_takeoff", group: "island", kind: "core", weird: true },
+
+    // ---------- windows ----------
+    { id: "allscreens", n: [147], name: "Overview by screen", about: "With more than one screen, each has a row of its own. Drag a window over to another", icon: "view_agenda", group: "windows", kind: "core" },
+    { id: "tabdrag", n: [130], name: "Tabs by dropping", about: "Let a window go on the top of another and they share its place. Drag a tab out to part them", icon: "tab_group", group: "windows", kind: "service", file: "TabDrag.qml" },
+    { id: "swapdrag", n: [139], name: "Swap by dragging", about: "Hold the keys and drag from one window to another", icon: "swap_horiz", group: "windows", kind: "service", keys: true, file: "SwapDrag.qml",
+      opts: [{ key: "mods", name: "Hold", type: "choice", start: "SUPER + CTRL + ", options: [{ v: "SUPER + CTRL + ", name: "Super + Ctrl" }, { v: "SUPER + SHIFT + ", name: "Super + Shift" }, { v: "CTRL + ALT + ", name: "Ctrl + Alt" }] }] },
+    { id: "throwwin", n: [128], name: "Throw windows", about: "Let go while the mouse is fast and the window goes to that edge", icon: "sports_baseball", group: "windows", kind: "service", file: "ThrowWin.qml" },
+    { id: "shakewin", n: [137], name: "Shake a window", about: "Drag it left and right and the others hide. Again brings them back", icon: "vibration", group: "windows", kind: "service", file: "ShakeWin.qml" },
+    { id: "zones", n: [129], name: "Your own snap zones", about: "Draw them once. A window you let go in one fills it", icon: "space_dashboard", group: "windows", kind: "service", window: true, file: "Zones.qml",
+      does: [{ id: "draw", name: "Draw snap zones", about: "Where windows can go", icon: "space_dashboard" }],
+      opts: [{ key: "when", name: "Shown", type: "choice", start: "shift", options: [{ v: "shift", name: "With Shift down" }, { v: "always", name: "On every drag" }] }] },
+    { id: "splitpick", n: [150], name: "Pick what goes beside it", about: "Shows your windows and apps, and the one you pick shares the screen with this one", icon: "splitscreen_right", group: "windows", kind: "service", window: true, file: "SplitPick.qml",
+      does: [{ id: "pick", name: "Split the screen", about: "Pick what goes beside this window", icon: "splitscreen_right" }], opts: [{ key: "key", name: "Key", type: "key", start: "CTRL + ALT + code:51" }] },
+    { id: "closerest", n: [136], name: "Close the others", about: "Every window but this one. It asks first", icon: "tab_close", group: "windows", kind: "service", file: "CloseRest.qml",
+      does: [{ id: "ask", name: "Close the other windows", about: "Every one but this. It asks first", icon: "tab_close" }],
+      opts: [{ key: "key", name: "Key", type: "key", start: "CTRL + ALT + code:53" }, { key: "where", name: "Which", type: "choice", start: "here", options: [{ v: "here", name: "On this workspace" }, { v: "all", name: "Everywhere" }] }] },
+    { id: "projectspace", n: [144], name: "A workspace per project", about: "Pick a project in the launcher and it gets its own, with a terminal and your editor", icon: "folder_special", group: "windows", kind: "service", file: "ProjectSpace.qml",
+      opts: [{ key: "editor", name: "Editor", type: "app", start: "" }, { key: "term", name: "A terminal too", type: "switch", start: true }] },
+    { id: "spacemove", n: [145], name: "Workspace to another screen", about: "With everything on it", icon: "move_up", group: "windows", kind: "service", file: "SpaceMove.qml",
+      does: [{ id: "move", name: "Workspace to the next screen", about: "With everything on it", icon: "move_up" }], opts: [{ key: "key", name: "Key", type: "key", start: "CTRL + ALT + code:32" }] },
+    { id: "seethrough", n: [132], name: "See through a window", about: "Hold the keys and turn the wheel over it", icon: "opacity", group: "windows", kind: "service", keys: true, file: "SeeThrough.qml",
+      opts: [{ key: "mods", name: "Hold", type: "choice", start: "SUPER + SHIFT + ", options: [{ v: "SUPER + SHIFT + ", name: "Super + Shift" }, { v: "SUPER + CTRL + ", name: "Super + Ctrl" }, { v: "CTRL + ALT + ", name: "Ctrl + Alt" }] }] },
+    { id: "gravity", n: [468], name: "Gravity", about: "Your windows fall down, and you can throw them. Again tiles them, but maybe in another order", icon: "south", group: "windows", kind: "service", weird: true, file: "Gravity.qml",
+      does: [{ id: "flip", name: "Gravity on or off", about: "The windows fall down", icon: "south" }], opts: [{ key: "key", name: "Key", type: "key", start: "CTRL + ALT + code:57" }] },
+    { id: "peeker", n: [455], name: "Somebody behind the windows", about: "Now and then a pet looks over the edge of one. It hides when the mouse comes", icon: "visibility", group: "windows", kind: "service", weird: true, file: "Peeker.qml",
+      does: [{ id: "come", name: "Look who's there", about: "Calls the pet behind the windows", icon: "pets" }],
+      opts: [{ key: "who", name: "Which", type: "choice", start: "cat", options: [{ v: "cat", name: "Cat" }, { v: "fox", name: "Fox" }, { v: "duck", name: "Duck" }] }, { key: "often", name: "Often", type: "switch", start: false }] },
+    // ---------- pieces of the bar ----------
+    { id: "gpu", n: [73], name: "Graphics card", about: "How busy it is. One that's asleep isn't woken up for it", icon: "developer_board", group: "bar", kind: "piece", file: "Gpu.qml",
+      opts: [{ key: "which", name: "With two of them", type: "choice", start: "auto", options: [{ v: "auto", name: "The one at work" }, { v: "big", name: "The strong one" }, { v: "small", name: "The built-in one" }] }] }
+];

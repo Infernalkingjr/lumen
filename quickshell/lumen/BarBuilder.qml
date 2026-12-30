@@ -82,7 +82,7 @@ Item {
                 x: 12 + (next ? next.x - 4.5 : last ? last.x + last.width + 2 : 0); y: 12 + (next ? next.y : last ? last.y : 0)
             }
         }
-        Label { text: b.held !== "" && b.from >= 0 && b.at < 0 ? (b.list.length > 1 ? "Let go to take it off" : "One has to stay") : "Click one to add it, or drag it to its place. Drag it out to take it off." + (Extras.on("fullbar") ? " A space pushes things apart." : ""); color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 4 }
+        Label { text: b.held !== "" && b.from >= 0 && b.at < 0 ? (b.list.length > 1 ? "Let go to take it off" : "One has to stay") : "Click one to add it, or drag it to its place. Drag it out to take it off." + (Extras.on("thirds") ? " The first two spaces cut it in three." : Extras.on("fullbar") ? " A space pushes things apart." : ""); color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 4 }
         Flow {
             Layout.fillWidth: true; spacing: 6
             Repeater { model: b.rest; Chip { required property var modelData; piece: modelData.id } }

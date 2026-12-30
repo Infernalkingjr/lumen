@@ -39,3 +39,23 @@ function photo(list, dark) {
     const two = best(p => apart(p.H, one.H) > 35);
     return build(dark, (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, grey, one.H, two ? two.H : one.H + 30, Math.max(0.07, Math.min(0.17, one.C)));
 }
+// a theme with another mood: warm, lively, light and strong, each -1 to 1. 0 everywhere is the theme itself
+function mood(t, m) {
+    const out = Object.assign({}, t), dark = read(t.bg).L < read(t.text).L, to = m.warm > 0 ? 55 : 250, w = Math.abs(m.warm);
+    const grounds = ["bg", "surface", "surface2", "overlay"], words = ["text", "subtext", "muted"], mid = (read(t.bg).L + read(t.text).L) / 2;
+    for (const k of [...grounds, ...words, "accent", "accent2", "red", "green", "yellow", "blue", "magenta", "cyan"]) {
+        const c = read(t[k]), quiet = grounds.includes(k) || words.includes(k), mark = k.startsWith("accent");
+        // towards warm or cold the short way round. Red stays red and green stays green
+        let H = c.H, C = c.C, L = c.L;
+        if (w > 0) {
+            if (quiet) { const x = C * Math.cos(H * Math.PI / 180) * (1 - w) + 0.035 * w * Math.cos(to * Math.PI / 180), y = C * Math.sin(H * Math.PI / 180) * (1 - w) + 0.035 * w * Math.sin(to * Math.PI / 180); C = Math.hypot(x, y); H = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360 }
+            else H = (H + (((to - H) % 360 + 540) % 360 - 180) * w * (mark ? 0.75 : 0.14) + 360) % 360;
+        }
+        C *= m.lively > 0 ? 1 + m.lively * (quiet ? 1.2 : 0.8) : 1 + m.lively * 0.85; if (!quiet && m.lively > 0) C += m.lively * 0.03;
+        if (grounds.includes(k)) L += m.light * (dark ? (m.light > 0 ? 0.13 : 0.11) : 0.07);
+        else if (!quiet) L += m.light * 0.05;
+        L += (L - mid) * m.strong * (quiet ? 0.22 : 0.1);
+        out[k] = lch(Math.max(0, Math.min(1, L)), Math.min(0.34, C), H);
+    }
+    return out;
+}

@@ -11,11 +11,14 @@ ShellRoot {
     Island {}
     SceneMorph {}
     ExtraHost {}
+    AskMark {}
+    LazyLoader { active: Zen.entering; ZenStart {} }
+    LazyLoader { active: Zen.on; ZenCover {} }
     LazyLoader { active: Draw.on; DrawWindow {} }
     LazyLoader { active: Lumen.settingsOpen; SettingsWindow {} }
     LazyLoader { active: Forum.windowOpen; ForumWindow {} }
     LazyLoader { active: Prefs.dock; Dock {} }
-    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at; Forum.on; Action.key } // singletons wake up when first used, and this one has to watch from the start
+    Component.onCompleted: { Clips.items; Updates.mine; DayNight.now; Focus.on; Hidden.wins; Scroll.pad; Scenes.loaded; Computer.loaded; Switcher.at; Forum.on; Action.key; Zen.on } // singletons wake up when first used, and this one has to watch from the start
 
     // Keybinds call these:  qs -c lumen ipc call lumen <function>
     IpcHandler {
@@ -63,6 +66,7 @@ ShellRoot {
         function brightness(): void { Sys.readBrightness(); Lumen.osdRequested("brightness") }
         function game(): void { Game.toggle() }
         function lowpower(): void { LowPower.toggle() }
+        function zen(): void { Zen.toggle() }
         function lowpowerSync(): void { LowPower.sync() }
         function gameSync(): void { Game.sync() }
         function widgets(): void { Desktop.toggleAll() }

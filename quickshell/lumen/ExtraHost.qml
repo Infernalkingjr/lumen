@@ -10,7 +10,7 @@ Scope {
     }
     // a tool's file has a window in it, and calls Extras.shut(its id) when that closes
     Variants {
-        model: Extras.windows.map(id => Extras.get(id)).filter(e => e.kind === "tool").map(e => e.file)
+        model: [...new Set(Extras.windows.map(id => Extras.get(id)).filter(e => e.kind === "tool").map(e => e.file))]      // a few tools can share one window
         LazyLoader { required property string modelData; source: Qt.resolvedUrl("extras/" + modelData); active: true }
     }
 }
