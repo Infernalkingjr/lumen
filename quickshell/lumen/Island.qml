@@ -303,7 +303,25 @@ Variants {
                 // with a notch, both sides are as wide as the wider one, so the gap stays in the middle
                 readonly property real leftPart: gap.x
                 readonly property real rightPart: compactRow.implicitWidth - gap.x - gap.width
-                implicitWidth: win.upright ? win.bar + (listed ? 330 : 0) : win.sliver ? (win.sliverClock ? 74 : 96) : win.wideBar ? (listed ? 380 : 240) : Math.max((win.notch ? win.notchW + 2 * Math.max(leftPart, rightPart) : compactRow.implicitWidth) + 28, listed ? 380 : 0)
+                readonly property real bare: win.notch ? win.notchW + 2 * Math.max(leftPart, rightPart + spare) : compactRow.implicitWidth + spare
+                // steady: as wide as it had to be, and only smaller again once nothing needed that room for half a minute
+                readonly property bool steady: !win.wideBar && !win.upright && (Prefs.barWidth === "steady" || (Prefs.barWidth === "auto" && win.notch !== null))
+                // and there's room for two small signs (silence, the mic, …) before they're there
+                readonly property real spare: {
+                    if (!steady) return 0;
+                    const rest = [netSign, volSign, keySign, battSign, pctSign].reduce((n, c) => n + (c.visible ? c.implicitWidth + stateRow.spacing : 0), 0);
+                    return Math.max(0, rest + 2 * 16 + stateRow.spacing - (stateRow.visible ? stateRow.implicitWidth : -compactRow.spacing));
+                }
+                readonly property string made: JSON.stringify([Prefs.pieces, Prefs.info, Prefs.barFont, Prefs.barSize, win.notchW, steady])
+                property real held: 0
+                property real most: 0
+                function hold() { if (!steady || win.mode !== "compact") return; if (bare >= held) { held = bare; letGo.stop() } else if (letGo.running) most = Math.max(most, bare); else { most = bare; letGo.start() } }
+                onBareChanged: if (!calm.running) calm.start()
+                onMadeChanged: { letGo.stop(); held = 0; calm.restart() }
+                Timer { id: calm; interval: 400; onTriggered: compactView.hold() }     // things come and go one after another, and after pointing at it the row needs a moment
+                Connections { target: win; function onModeChanged() { calm.restart() } }
+                Timer { id: letGo; interval: 30000; onTriggered: { compactView.held = compactView.most; compactView.hold() } }
+                implicitWidth: win.upright ? win.bar + (listed ? 330 : 0) : win.sliver ? (win.sliverClock ? 74 : 96) : win.wideBar ? (listed ? 380 : 240) : Math.max(Math.max(bare, steady ? held : 0) + 28, listed ? 380 : 0)
                 readonly property int head: win.wideBar ? 8 : win.bar          // over the list
                 implicitHeight: win.upright ? Math.max(column.item?.implicitHeight ?? 0, listed ? actCol.implicitHeight + 28 : 0) : win.sliver ? (win.sliverClock ? 20 : 5) : listed ? head + actCol.implicitHeight + 12 : win.wideBar ? 1 : win.bar
                 width: implicitWidth; height: implicitHeight
@@ -401,9 +419,9 @@ Variants {
                     Stretch {}
 
                     // a bar built by hand, around the camera if there is one
-                    Repeater { model: win.sides[0]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
+                    Repeater { model: win.sides[0]; BarPiece { now: clock.date; live: win.seen; steady: compactView.steady; stretches: modelData === "gap" && win.wideBar && !win.notch } }
                     Item { id: gap; visible: win.notch !== null; implicitWidth: win.notchW; implicitHeight: 1 }
-                    Repeater { model: win.sides[1]; BarPiece { now: clock.date; live: win.seen; stretches: modelData === "gap" && win.wideBar && !win.notch } }
+                    Repeater { model: win.sides[1]; BarPiece { now: clock.date; live: win.seen; steady: compactView.steady; stretches: modelData === "gap" && win.wideBar && !win.notch } }
 
                     // the focus timer
                     Item {
@@ -548,16 +566,16 @@ Variants {
                         Icon { visible: LowPower.on; name: "energy_savings_leaf"; size: 16; color: Theme.green }
                         Icon { visible: Game.on; name: "sports_esports"; size: 16; color: Theme.subtext }
                         Icon { visible: Lumen.dnd; name: "notifications_off"; size: 16; color: Theme.subtext }
-                        Icon { visible: !win.built && !win.full && (Prefs.network || compactView.wide); name: Sys.netIcon; size: 16; color: Theme.subtext }
-                        Icon { visible: !win.built && !win.full && compactView.wide; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
-                        BarText { visible: !win.built && Prefs.layout && Keyboard.code !== ""; text: Keyboard.code; color: Theme.subtext }
+                        Icon { id: netSign; visible: !win.built && !win.full && (Prefs.network || compactView.wide); name: Sys.netIcon; size: 16; color: Theme.subtext }
+                        Icon { id: volSign; visible: !win.built && !win.full && compactView.wide; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
+                        BarText { id: keySign; visible: !win.built && Prefs.layout && Keyboard.code !== ""; text: Keyboard.code; color: Theme.subtext }
                         Icon {
-                            visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (Prefs.info !== "text" || compactView.wide || Sys.charging)
+                            id: battSign; visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (Prefs.info !== "text" || compactView.wide || Sys.charging)
                             name: Sys.batteryIcon; size: 16
                             color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }
                         BarText {
-                            visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low))
+                            id: pctSign; visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low))
                             text: Sys.batteryPct + "%"
                             font.pixelSize: Theme.barPx(12); color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }

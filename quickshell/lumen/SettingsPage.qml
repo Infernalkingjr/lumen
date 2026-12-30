@@ -91,6 +91,7 @@ Item {
             SetChoice { key: "attach"; icon: "vertical_align_top"; title: "Attached or floating"; options: [{ v: false, name: "Floating" }, { v: true, name: "Attached" }] }
             SetChoice { key: "corners"; icon: "rounded_corner"; title: "Corners"; options: [{ v: "round", name: "Round" }, { v: "soft", name: "Soft" }, { v: "square", name: "Square" }] }
             SetChoice { key: "barSize"; icon: "height"; title: "Height"; options: [{ v: 26, name: "Tiny" }, { v: 30, name: "Small" }, { v: 36, name: "Normal" }, { v: 42, name: "Tall" }] }
+            SetChoice { key: "barWidth"; icon: "width"; title: "Width"; about: "Steady: it doesn't get longer and shorter with every number. Auto does that around a Mac's camera"; options: [{ v: "auto", name: "Auto" }, { v: "fit", name: "Fits" }, { v: "steady", name: "Steady" }] }
             SetChoice { key: "ink"; icon: "format_color_fill"; title: "Colour"; about: "Black only in dark themes"; options: [{ v: "theme", name: "Theme" }, { v: "black", name: "Black" }] }
             SetToggle { key: "edge"; icon: "border_style"; title: "Thin outline" }
             SetChoice { key: "info"; icon: "info"; title: "What's on it"; about: "Everything adds volume, weather, notifications and brightness"; options: [{ v: "text", name: "Little" }, { v: "icons", name: "Icons" }, { v: "full", name: "Everything" }] }

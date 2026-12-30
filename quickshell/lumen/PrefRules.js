@@ -6,7 +6,7 @@ const START = { animations: true, motion: "classic", textSize: 1, opacity: 1, cl
                 battery: true, percent: false, popup: 6, low: 15, last: 5, saveAt: 0, scrollPad: "", scrollMouse: "", checkUpdates: true,
                 autoTheme: false, dayTheme: "catppuccin-latte", nightTheme: "tokyo-night", dayAt: 7, nightAt: 19,
                 // the island's look. original: everything the way it was before there were styles
-                original: true, place: "top", side: "center", attach: true, corners: "round", barSize: 36, ink: "theme", edge: false,
+                original: true, place: "top", side: "center", attach: true, corners: "round", barSize: 36, barWidth: "auto", ink: "theme", edge: false,
                 info: "icons", spaces: "dots", seconds: false, day: false, layout: false,
                 pieces: [],       // a bar built by hand: its pieces in order. Empty: what the settings above say
                 barFont: "Inter", font: "Inter", bigFont: "Inter",
@@ -21,7 +21,7 @@ const START = { animations: true, motion: "classic", textSize: 1, opacity: 1, cl
 const LISTS = { motion: ["classic", "smooth"], textSize: [0.92, 1, 1.12], opacity: [1, 0.85, 0.7], popup: [3, 6, 10, 20], low: [10, 15, 20, 30], last: [3, 5, 8], saveAt: [0, 10, 20, 30, 50],
                 scrollPad: ["", "on", "off"], scrollMouse: ["", "on", "off"],     // "": what Hyprland's config says
                 dayAt: [5, 6, 7, 8, 9], nightAt: [17, 18, 19, 20, 21, 22],
-                place: ["top", "bottom"], side: ["left", "center", "right"], corners: ["round", "soft", "square"], barSize: [26, 30, 36, 42],
+                place: ["top", "bottom"], side: ["left", "center", "right"], corners: ["round", "soft", "square"], barSize: [26, 30, 36, 42], barWidth: ["auto", "fit", "steady"],
                 ink: ["theme", "black"], info: ["text", "icons", "full"], spaces: ["dots", "numbers"], dockSize: [36, 44, 54] };
 const THEMES = ["dayTheme", "nightTheme"], FONTS = ["barFont", "font", "bigFont"], APPS = ["dockPins", "startHidden"];
 

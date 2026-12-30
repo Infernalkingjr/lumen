@@ -1,8 +1,8 @@
 {
-  "version": "27.1.1",
+  "version": "27.1.2",
   "notes": [
-    "Smooth is everywhere now: the control panel, notifications, chat, to-do, the window switcher and Settings. Turn it on in Settings, Motion",
-    "Packs: turn on a set of extras that go together with one click, in Settings, Extras",
-    "Fixed: with Smooth on, an old result could get stuck over another one when you typed fast in the launcher"
+    "The bar keeps its width around a Mac's camera: turning on Silence or low power doesn't make it longer anymore",
+    "A song, a window's title or the volume doesn't move it either",
+    "Settings, Width: Steady does the same on any screen"
   ]
 }

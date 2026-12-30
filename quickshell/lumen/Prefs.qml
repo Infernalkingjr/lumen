@@ -40,6 +40,7 @@ Singleton {
     readonly property bool attach: Theme.wears.attach ?? all.attach
     readonly property string corners: Extras.on("win98") ? "square" : Theme.wears.corners ?? all.corners
     readonly property int barSize: all.barSize
+    readonly property string barWidth: all.barWidth
     readonly property string ink: all.ink
     readonly property bool edge: all.edge && !Theme.style
     readonly property string info: all.info

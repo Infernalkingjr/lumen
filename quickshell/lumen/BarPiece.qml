@@ -9,6 +9,7 @@ Loader {
     property date now
     property bool live: true         // the island can be seen
     property int tall: 36
+    property bool steady: false      // keep the room, whatever is in it
     property bool stretches: false   // a space on the full-width bar: the island says how wide
     property real room: 0
     readonly property bool colourful: Prefs.info === "full"
@@ -57,7 +58,7 @@ Loader {
             Icon { anchors.centerIn: parent; visible: Play.art === ""; name: "music_note"; size: 14; color: Theme.accent }
         }
     }
-    Component { id: title; Words { text: Play.title + (Play.artist ? " · " + Play.artist : ""); color: Theme.subtext; width: Math.min(implicitWidth, 220) } }
+    Component { id: title; Words { text: Play.title + (Play.artist ? " · " + Play.artist : ""); color: Theme.subtext; width: piece.steady ? 180 : Math.min(implicitWidth, 220) } }
     Component {
         id: wave
         Item {
@@ -76,8 +77,8 @@ Loader {
             Both { icon: "arrow_upward"; tint: Theme.green; text: NetSpeed.up; widest: "888M" }
         }
     }
-    Component { id: volume; Both { icon: Sys.volumeIcon; text: Math.round(Sys.volume * 100) + "%"; onScrolled: d => Sys.setVolume(Sys.volume + (d > 0 ? 0.05 : -0.05)) } }
-    Component { id: brightness; Both { icon: "light_mode"; tint: Theme.yellow; text: Math.round(Sys.brightness * 100) + "%"; onScrolled: d => Sys.setBrightness(Math.max(0.05, Sys.brightness + (d > 0 ? 0.05 : -0.05))) } }
+    Component { id: volume; Both { icon: Sys.volumeIcon; text: Math.round(Sys.volume * 100) + "%"; widest: piece.steady ? "100%" : ""; onScrolled: d => Sys.setVolume(Sys.volume + (d > 0 ? 0.05 : -0.05)) } }
+    Component { id: brightness; Both { icon: "light_mode"; tint: Theme.yellow; text: Math.round(Sys.brightness * 100) + "%"; widest: piece.steady ? "100%" : ""; onScrolled: d => Sys.setBrightness(Math.max(0.05, Sys.brightness + (d > 0 ? 0.05 : -0.05))) } }
     Component { id: battery; Icon { name: Sys.batteryIcon; size: 16; color: piece.lowBattery ? Theme.red : piece.colourful ? Theme.green : Theme.subtext } }
     Component { id: percent; Words { text: Sys.batteryPct + "%"; color: roll.active ? "transparent" : roll.tone; Rolls { id: roll; tone: piece.lowBattery ? Theme.red : piece.colourful ? Theme.text : Theme.subtext } } }
     Component {
