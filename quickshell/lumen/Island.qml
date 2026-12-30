@@ -33,6 +33,8 @@ Variants {
         readonly property string other: Extras.on("perscreen") && Quickshell.screens.length > 1 && !Tricks.isMain(modelData) ? Extras.opt("perscreen", "others") : ""
         readonly property var pieces: Tricks.others[other] ?? Prefs.pieces
         readonly property bool built: pieces.length > 0
+        // pointing at a bar built by hand adds what isn't on it. A full-width one has no room that moves
+        function adds(...any) { return !built || (mode === "hover" && !wideBar && !any.some(p => pieces.includes(p))) }
 
         // ---------- what the island shows right now ----------
         property string osdKind: ""      // volume | brightness | action | ""
@@ -405,12 +407,12 @@ Variants {
                         Loader { id: rolling; active: (Motion.on || Extras.on("rollnums")) && !(Prefs.seconds && !LowPower.on); sourceComponent: RollText { text: rolling.parent.text; font: rolling.parent.font } }
                     }
                     BarText {
-                        visible: !win.built && (compactView.wide || Prefs.date)
+                        visible: win.adds("date") && (compactView.wide || Prefs.date)
                         text: Qt.formatDateTime(clock.date, "ddd d MMM")
                         color: Theme.subtext; font.pixelSize: Theme.barPx(12)
                     }
                     BarText {
-                        visible: !win.built && compactView.wide && win.player !== null && (win.player?.trackTitle ?? "") !== ""
+                        visible: win.adds("title") && compactView.wide && win.player !== null && (win.player?.trackTitle ?? "") !== ""
                         text: (win.player?.trackTitle ?? "") + (win.player?.trackArtist ? " · " + win.player.trackArtist : "")
                         Layout.maximumWidth: 240
                         color: Theme.subtext; font.pixelSize: Theme.barPx(12)
@@ -513,7 +515,7 @@ Variants {
                     RowLayout {
                         id: stateRow
                         spacing: 6
-                        visible: (!win.full && !win.built) || Sys.recording || Sys.micApps !== "" || Zen.on || Game.on || LowPower.on || Lumen.dnd || Notifs.hush !== "" || win.camera.length > 0 || win.watched.length > 0 || dots.count > 0 || (Prefs.layout && !win.built && Keyboard.code !== "")
+                        visible: (!win.full && !win.built) || (win.built && [netSign, volSign, battSign, pctSign].some(s => s.wanted)) || Sys.recording || Sys.micApps !== "" || Zen.on || Game.on || LowPower.on || Lumen.dnd || Notifs.hush !== "" || win.camera.length > 0 || win.watched.length > 0 || dots.count > 0 || (Prefs.layout && !win.built && Keyboard.code !== "")
                         Rectangle {
                             visible: Sys.recording
                             implicitWidth: recRow.implicitWidth + 12; implicitHeight: 20; radius: 10
@@ -566,16 +568,16 @@ Variants {
                         Icon { visible: LowPower.on; name: "energy_savings_leaf"; size: 16; color: Theme.green }
                         Icon { visible: Game.on; name: "sports_esports"; size: 16; color: Theme.subtext }
                         Icon { visible: Lumen.dnd; name: "notifications_off"; size: 16; color: Theme.subtext }
-                        Icon { id: netSign; visible: !win.built && !win.full && (Prefs.network || compactView.wide); name: Sys.netIcon; size: 16; color: Theme.subtext }
-                        Icon { id: volSign; visible: !win.built && !win.full && compactView.wide; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
+                        Icon { id: netSign; readonly property bool wanted: win.adds("wifi", "network") && (win.built || !win.full) && (Prefs.network || compactView.wide); visible: wanted; name: Sys.netIcon; size: 16; color: Theme.subtext }
+                        Icon { id: volSign; readonly property bool wanted: win.adds("volume") && (win.built || !win.full) && compactView.wide; visible: wanted; name: Sys.volumeIcon; size: 16; color: Theme.subtext }
                         BarText { id: keySign; visible: !win.built && Prefs.layout && Keyboard.code !== ""; text: Keyboard.code; color: Theme.subtext }
                         Icon {
-                            id: battSign; visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (Prefs.info !== "text" || compactView.wide || Sys.charging)
+                            id: battSign; readonly property bool wanted: win.adds("battery") && Sys.hasBattery && Prefs.battery && (win.built || !win.full) && (Prefs.info !== "text" || compactView.wide || Sys.charging); visible: wanted
                             name: Sys.batteryIcon; size: 16
                             color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }
                         BarText {
-                            id: pctSign; visible: !win.built && Sys.hasBattery && Prefs.battery && !win.full && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low))
+                            id: pctSign; readonly property bool wanted: win.adds("percent") && Sys.hasBattery && Prefs.battery && (win.built || !win.full) && (compactView.wide || Prefs.percent || Sys.batteryPct <= Math.max(20, Prefs.low)); visible: wanted
                             text: Sys.batteryPct + "%"
                             font.pixelSize: Theme.barPx(12); color: Sys.batteryPct <= Prefs.low && !Sys.charging ? Theme.red : Theme.subtext
                         }
