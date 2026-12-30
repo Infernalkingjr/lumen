@@ -56,12 +56,27 @@ function put(l, id, at, from) {
 }
 // the last one stays: an empty list means something else
 function take(l, i) { return l.length > 1 ? l.filter((p, n) => n !== i) : l }
-// a camera in the screen: what goes left and right of it. The first space says where, or else it's after the clock
+// about how wide a piece is, next to the others
+function size(id) { return { workspaces: 4, title: 8, date: 3, wifi: 4, speed: 4, cover: 1, network: 1, battery: 1 }[id] ?? 2 }
+function long(l) { return l.reduce((n, p) => n + size(p), 0) }
+// a camera in the screen: what goes left and right of it. The first space says where, or else both sides get about the same
 function sides(l) {
     let i = l.indexOf("gap");
     if (i >= 0) return [l.slice(0, i), l.slice(i + 1)];
-    i = l.indexOf("clock") + 1 || Math.ceil(l.length / 2);
+    const off = n => Math.abs(long(l.slice(0, n)) - long(l.slice(n)));
+    i = 0; for (let n = 1; n <= l.length; n++) if (off(n) <= off(i)) i = n;
     return [l.slice(0, i), l.slice(i)];
+}
+// MacBooks with a camera in the screen, by their exact size in pixels: [its height, its width with a little room]
+const CAMERAS = { "3024x1964": [74, 410], "3456x2234": [74, 410], "2560x1664": [64, 366], "2880x1864": [64, 366] };
+function camera(w, h) { return CAMERAS[w + "x" + h] || null }
+// the same bar with the camera in the list: the first space is where it is
+function around(l) { return l.includes("gap") || l.length >= MOST ? l : [...sides(l)[0], "gap", ...sides(l)[1]] }
+// a click adds it at the end. Around a camera: on the side with less on it
+function add(l, id, cam) {
+    if (!cam || id === "gap") return put(l, id, l.length, -1);
+    const all = around(l), [a, b] = sides(all);
+    return put(all, id, long(a) < long(b) ? a.length : all.length, -1);
 }
 function rate(n) { return n < 1000 ? "0K" : n < 1e6 ? Math.round(n / 1000) + "K" : n < 1e7 ? (n / 1e6).toFixed(1) + "M" : n < 1e9 ? Math.round(n / 1e6) + "M" : (n / 1e9).toFixed(1) + "G" }
 // all bytes in and out in /proc/net/dev, without what goes through another one anyway (VPNs, containers)

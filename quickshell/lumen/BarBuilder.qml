@@ -1,12 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Hyprland
 import "PieceRules.js" as Pieces
 
 // Build your own bar: the pieces on the island in a picture of it, and the others under it.
 // Drag one to where it should be, or out of the picture to take it off.
 Item {
     id: b
-    readonly property var list: Pieces.now(Prefs.all)
+    // a MacBook's camera is in the picture too, where the first space is. It stays, and the pieces go around it
+    readonly property bool camera: Prefs.place !== "bottom" && !Extras.on("standing") && Hyprland.monitors.values.some(m => Pieces.camera(m.width, m.height) !== null)
+    readonly property var list: camera ? Pieces.around(Pieces.now(Prefs.all)) : Pieces.now(Prefs.all)
+    readonly property int eye: camera ? list.indexOf("gap") : -1
+    readonly property int real: list.length - (eye >= 0 ? 1 : 0)
     readonly property var rest: Pieces.LIST.concat(Extras.pieces.map(e => ({ id: "x." + e.id, name: e.name, icon: e.icon }))).filter(p => p.id === "gap" || !list.includes(p.id))
     function about(id) { return Pieces.get(id) ?? Extras.pieces.find(e => "x." + e.id === id) ?? { name: "", icon: "" } }
     property string held: ""         // the piece on the pointer
@@ -26,23 +31,24 @@ Item {
     }
     function drop() {
         const id = held, f = from, to = at; held = ""; from = -1; at = -1;
-        if (to >= 0) save(Pieces.put(list, id, to, f)); else if (f >= 0) save(Pieces.take(list, f));
+        if (to >= 0) save(Pieces.put(list, id, to, f)); else if (f >= 0 && f !== eye && real > 1) save(Pieces.take(list, f));
     }
 
     component Chip: Rectangle {
         id: chip
         required property string piece
         property int place: -1
-        readonly property var p: b.about(piece)
+        readonly property bool eye: place >= 0 && place === b.eye
+        readonly property var p: eye ? { name: "Camera", icon: "photo_camera" } : b.about(piece)
         readonly property bool lifted: b.held === piece && b.from === place && (place >= 0 || piece !== "gap")
         width: words.implicitWidth + 20; height: 30; radius: Theme.r(15)
-        color: m.containsMouse ? Theme.surface2 : Theme.alpha(Theme.text, 0.07)
+        color: eye ? "#000000" : m.containsMouse ? Theme.surface2 : Theme.alpha(Theme.text, 0.07)
         opacity: lifted ? 0.3 : 1
         Row {
             id: words
             anchors.centerIn: parent; spacing: 6
             Icon { anchors.verticalCenter: parent.verticalCenter; name: chip.p.icon; size: 15; color: chip.place >= 0 ? Theme.accent : Theme.subtext }
-            Label { anchors.verticalCenter: parent.verticalCenter; text: chip.p.name; font.pixelSize: Theme.px(12) }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: chip.p.name; font.pixelSize: Theme.px(12); color: chip.eye ? "#ffffff" : Theme.text }
         }
         MouseArea {
             id: m
@@ -56,7 +62,7 @@ Item {
                 if (b.held === "") { b.from = chip.place; b.held = chip.piece }
                 b.move(mapToItem(b, e.x, e.y));
             }
-            onReleased: if (b.held !== "") b.drop(); else if (chip.place < 0) b.save(Pieces.put(b.list, chip.piece, b.list.length, -1))
+            onReleased: if (b.held !== "") b.drop(); else if (chip.place < 0) b.save(Pieces.add(b.list, chip.piece, b.camera))
             onCanceled: { b.held = ""; b.from = -1; b.at = -1 }
         }
     }
@@ -82,7 +88,7 @@ Item {
                 x: 12 + (next ? next.x - 4.5 : last ? last.x + last.width + 2 : 0); y: 12 + (next ? next.y : last ? last.y : 0)
             }
         }
-        Label { text: b.held !== "" && b.from >= 0 && b.at < 0 ? (b.list.length > 1 ? "Let go to take it off" : "One has to stay") : "Click one to add it, or drag it to its place. Drag it out to take it off." + (Extras.on("thirds") ? " The first two spaces cut it in three." : Extras.on("fullbar") ? " A space pushes things apart." : ""); color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 4 }
+        Label { text: b.held !== "" && b.from >= 0 && b.at < 0 ? (b.from === b.eye ? "The camera stays" : b.real > 1 ? "Let go to take it off" : "One has to stay") : b.eye >= 0 ? "Pieces go left or right of the camera. Click one to add it to the emptier side, or drag it. Drag it out to take it off." : "Click one to add it, or drag it to its place. Drag it out to take it off." + (Extras.on("thirds") ? " The first two spaces cut it in three." : Extras.on("fullbar") ? " A space pushes things apart." : ""); color: Theme.subtext; font.pixelSize: Theme.px(11); Layout.leftMargin: 4 }
         Flow {
             Layout.fillWidth: true; spacing: 6
             Repeater { model: b.rest; Chip { required property var modelData; piece: modelData.id } }
@@ -90,7 +96,7 @@ Item {
     }
     Rectangle {     // the one on the pointer
         visible: b.held !== ""; z: 5
-        readonly property var p: b.about(b.held)
+        readonly property var p: b.from >= 0 && b.from === b.eye ? { name: "Camera", icon: "photo_camera" } : b.about(b.held)
         x: b.spot.x - width / 2; y: b.spot.y - height / 2; width: g.implicitWidth + 20; height: 30; radius: Theme.r(15); color: Theme.accent
         Row {
             id: g

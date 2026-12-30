@@ -1,6 +1,7 @@
 #!/bin/bash
-# Swap Omarchy's shell for Lumen, or back.   lumen-omarchy start|stop
+# Swap Omarchy's shell for Lumen, or back.   lumen-omarchy start|stop|again
 # start runs at login and after `omarchy update`, which can bring Omarchy's shell back.
+# again is what Lumen runs when it sees Omarchy's bar: it waits until whatever started it is done, then closes it.
 unset QT_QPA_PLATFORM
 export PATH="$HOME/.local/bin:$PATH" OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
 [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || { echo "Run this inside the desktop" >&2; exit 1; }
@@ -32,6 +33,18 @@ start)
     fi
     # Omarchy's idle and sleep lock live in its shell, so hypridle and hyprlock do that now
     lumen-do idle && systemctl --user stop omarchy-sleep-lock.service >/dev/null 2>&1
+    exit 0 ;;
+again)
+    exec 9> "${XDG_RUNTIME_DIR:-/tmp}/lumen-omarchy.lock"; flock -n 9 || exit 0
+    # closing it in the middle of an update would break that, and closing it while it locks the screen would strand you
+    free=
+    for _ in {1..720}; do
+        sleep 5 9>&-
+        pgrep -u "$UID" -f '(^|/)omarchy-(update|migrate|restart-shell|refresh-shell|font-set|font-cjk|voxtype-|locale-session)' >/dev/null && continue
+        omarchy-hyprland-session-locked 2>/dev/null; [ $? -eq 1 ] && { free=1; break; }
+    done
+    [ "$free" = 1 ] || exit 0
+    runs "$ours" && runs "$theirs" && end -p "$theirs"
     exit 0 ;;
 stop)
     lumen reset >/dev/null 2>&1

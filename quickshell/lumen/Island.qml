@@ -48,9 +48,7 @@ Variants {
         // Known by the exact size of the screen in pixels: [notch height, notch width with a little room].
         // When the system already keeps the notch strip black, the screen is shorter and nothing matches.
         readonly property var hyprMon: Hyprland.monitorFor(modelData)
-        readonly property var notch: ({
-            "3024x1964": [74, 410], "3456x2234": [74, 410], "2560x1664": [64, 366], "2880x1864": [64, 366]
-        })[Prefs.place === "bottom" || upright ? "" : (hyprMon?.width ?? 0) + "x" + (hyprMon?.height ?? 0)] ?? null
+        readonly property var notch: Prefs.place === "bottom" || upright ? null : Pieces.camera(hyprMon?.width ?? 0, hyprMon?.height ?? 0)
         // where it is, and whether it grows out of the edge or floats. Floating around a camera, it stays closer to the edge
         readonly property bool bottom: Prefs.place === "bottom" && !upright
         // extras: every piece a pill of its own, and a bar over the whole width. With that one, `strip` is the bar with the

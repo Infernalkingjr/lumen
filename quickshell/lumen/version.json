@@ -1,12 +1,14 @@
 {
-  "version": "27.1",
+  "version": "27.1.0",
   "notes": [
+    "Fixed on MacBooks: the bar splits evenly around the camera, and the bar builder shows where the camera is",
+    "Fixed: your system's own bar gets closed when it comes back under the island",
     "Zen: a calm mode for studying. It hides distracting apps and sites, holds notifications and plays music. Super+Alt+Z, or the green bar in the control panel",
     "Smooth motion: things glide and make room for each other. Settings, Motion. Classic is still the default",
     "Lumen's own lock screen: the island turns into the clock. Arrange it how you want. Settings, Extras, Lock screen",
     "Over 200 new extras: school tools, looks, music and sound, voice typing, signing PDFs, a Minecraft map wallpaper and more. All off until you turn them on in Settings, Extras",
     "A password prompt on the island for apps that need your password. Off at first",
-    "Status and more with Lumen Forum. The newest parts work once the forum itself is updated",
+    "Status and more with Lumen Forum",
     "The phone extras need the new Phone Link app, which isn't out yet",
     "New: lumen lock in a terminal locks the screen"
   ]

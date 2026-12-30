@@ -1337,6 +1337,12 @@ def main(a):
         share_theme(a[2])
     elif a[:2] == ["theme", "rm"] and len(a) == 3:
         remove_theme(a[2])
+    elif a == ["otherbar", "omarchy-bar"]:     # a few of Omarchy's commands start its own bar again
+        theirs = os.path.join(HOME, ".local/bin/lumen-omarchy")
+        if os.path.exists(theirs):
+            os.execv(theirs, [theirs, "again"])
+    elif a[:1] == ["otherbar"]:
+        pass
     elif a == ["lock"]:
         subprocess.Popen([os.path.join(os.path.dirname(os.path.realpath(__file__)), "lumen-lock")], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif a[:2] == ["lock", "set"] and len(a) == 3 or a == ["lock", "refresh"]:

@@ -3,6 +3,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 
 // Lumen: a dynamic-island shell. See ~/.local/bin/lumen for the theme/wallpaper side.
 ShellRoot {
@@ -70,6 +71,16 @@ ShellRoot {
         function lowpowerSync(): void { LowPower.sync() }
         function gameSync(): void { Game.sync() }
         function widgets(): void { Desktop.toggleAll() }
+    }
+
+    // another shell's bar came back over the island. `lumen otherbar` knows if that's one to close. At most 5 times: then something really wants it
+    Connections {
+        property int times: 0
+        target: Hyprland
+        function onRawEvent(e) {
+            if (e.name !== "openlayer" || !/^[a-z]+-bar$/.test(e.data) || e.data.startsWith("lumen") || times >= 5) return;
+            times++; Quickshell.execDetached([Lumen.bin, "otherbar", e.data]);
+        }
     }
 
     // `lumen get` and `lumen set`
